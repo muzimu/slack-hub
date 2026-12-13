@@ -70,7 +70,7 @@ jobs:
         slack-hub watch --help => slack watch <target>
         [native] slack search --help => slack search <query>
         [native] slack news --help => slack news
-        slack auth ls => No workspaces configured
+        [native] slack auth ls => No workspaces configured
         [native] slack sent => No sent messages match
 
   # The parity suites run on darwin-arm64 in the build above, against the
