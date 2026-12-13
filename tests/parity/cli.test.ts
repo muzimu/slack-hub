@@ -18,7 +18,7 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "../harness.ts";
 import {
-  AUTH, DEPLOY_MATCHES, ENABLED, HAVE_PTY, PTY, ROOT, RS_IMPL, SELF, USERS, WIN, all, ch, exits, handedBack, has, onATerminal, page,
+  AUTH, DEPLOY_MATCHES, ENABLED, HAVE_PTY, PTY, ROOT, RS_IMPL, SELF, USERS, all, ch, exits, handedBack, has, onATerminal, page,
   parity, pkg, PROFILES_FILE, run, type InlineFixtures, type Route,
 } from "./runner.ts";
 
@@ -313,7 +313,7 @@ const HANDED_BACK: Route[] = [
   { name: "a .env form bun's parser is not proven to read alike", args: ["--help"], files: { "work/.env": "X=$Y\nY=1\n" } },
   { name: "a dotenv file that is a directory", args: ["--help"], files: { ".config/slack-cli/.env/": "" } },
   // The home is USERPROFILE on Windows.
-  { name: "HOME unset", args: ["--help"], env: WIN ? { USERPROFILE: null } : { HOME: null } },
+  { name: "HOME unset", args: ["--help"], env: { HOME: null }, skip: { win32: "libuv gives a child the parent's USERPROFILE where its environment has none" } },
   { name: "BUN_OPTIONS", args: ["--help"], env: { BUN_OPTIONS: "--smol" } },
   { name: "YARGS_MIN_NODE_VERSION", args: ["--help"], env: { YARGS_MIN_NODE_VERSION: "99" } },
   { name: "SLACK_HUB_NO_NATIVE=1", args: ["--help"], env: { SLACK_HUB_NO_NATIVE: "1" } },

@@ -25,41 +25,24 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .bun-version
-      - name: how bun reads stdin, names the host and the temp dir here
+      - name: what bun's process.kill(pid, 0) and mkdirSync say here
         run: |
-          cat > "$RUNNER_TEMP/d.mjs" <<'EOF'
-          import { spawn, spawnSync } from "node:child_process";
-          import { writeFileSync, realpathSync, openSync, readFileSync } from "node:fs";
+          cat > "$RUNNER_TEMP/k.mjs" <<'EOF'
+          import { spawnSync } from "node:child_process";
+          import { mkdirSync, mkdtempSync } from "node:fs";
           import os from "node:os";
           import { join } from "node:path";
-          const probe = (how) => ["-e", `const t = ${how}; console.log(JSON.stringify(t)); process.exitCode = 3`];
-          const file = join(os.tmpdir(), "in.txt");
-          writeFileSync(file, "from file\n");
-          for (const how of ["await Bun.stdin.text()", "require('fs').readFileSync(0, 'utf8')"]) {
-            for (const mode of ["pipe", "ignore", "file", "inherit-null"]) {
-              await new Promise((res) => {
-                const stdio = mode === "file" ? [openSync(file, "r"), "pipe", "pipe"] : mode === "inherit-null" ? [openSync("NUL", "r"), "pipe", "pipe"] : [mode, "pipe", "pipe"];
-                const c = spawn("bun", probe(how), { stdio });
-                if (mode === "pipe") c.stdin.end("from pipe\n");
-                let out = "", err = "";
-                c.stdout.on("data", (d) => (out += d));
-                c.stderr.on("data", (d) => (err += d));
-                c.on("close", (code) => { console.log(how, mode, "exit", code, JSON.stringify(out), JSON.stringify(err.slice(0, 300))); res(); });
-              });
-            }
-            const r = spawnSync("bun", probe(how), { input: "from spawnSync\n", encoding: "utf8" });
-            console.log(how, "spawnSync", "exit", r.status, JSON.stringify(r.stdout), JSON.stringify((r.stderr || "").slice(0, 300)));
+          const probe = (pid) => { try { return `ok ${process.kill(pid, 0)}`; } catch (e) { return `throws code=${e.code} errno=${e.errno} syscall=${e.syscall} message=${JSON.stringify(e.message)}`; } };
+          const exited = spawnSync("cmd", ["/c", "exit 0"]).pid;
+          for (const pid of [1, 2, 3, 4, 5, 8, 100000, 999999999, 2147483647, process.pid, process.ppid, exited]) console.log("kill", pid, probe(pid));
+          const dir = mkdtempSync(join(os.tmpdir(), "mk-"));
+          process.chdir(dir);
+          for (const d of [".", "..", "./", "a/..", "a/../.", dir, `${dir}\\`, "C:\\"]) {
+            try { console.log("mkdir", JSON.stringify(d), "ok", mkdirSync(d, { recursive: true })); } catch (e) { console.log("mkdir", JSON.stringify(d), "throws", e.code, JSON.stringify(e.message)); }
           }
-          console.log("hostname", JSON.stringify(os.hostname()), "COMPUTERNAME", JSON.stringify(process.env.COMPUTERNAME));
-          const t = os.tmpdir();
-          console.log("tmpdir", t, "realpathSync", realpathSync(t), "native", realpathSync.native(t));
           EOF
           bun --version
-          bun "$RUNNER_TEMP/d.mjs"
-          printf 'from bash pipe\n' | bun -e "console.log(JSON.stringify(await Bun.stdin.text()))"; echo "bash pipe exit $?"
-          bun -e "console.log(JSON.stringify(await Bun.stdin.text()))" < .bun-version; echo "bash file exit $?"
-          tzutil /g; echo
-          powershell -NoProfile -Command "(Get-WinHomeLocation).GeoId; [System.Net.Dns]::GetHostName(); hostname"
+          bun "$RUNNER_TEMP/k.mjs"
 
   build:
     runs-on: windows-latest

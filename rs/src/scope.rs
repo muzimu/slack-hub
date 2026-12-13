@@ -462,7 +462,7 @@ pub fn shared_write_refusal(cfg: &Config, scope: &Scope, cwd: &str) -> Result<Op
     // `realpathSync(resolve(p))`, else `resolve(p)`.
     let real = |p: &str| -> Result<String, Fail> {
         let r = profiles_write::resolve(&cfg.cwd, p).ok_or(Fail::HandBack)?;
-        Ok(std::fs::canonicalize(&r).ok().and_then(|c| c.to_str().and_then(nodepath::realpath_text)).unwrap_or(r))
+        nodepath::realpath_sync(&r).ok_or(Fail::HandBack)
     };
     let o = real(&expanded)?;
     let c = real(cwd)?;

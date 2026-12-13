@@ -12,7 +12,7 @@
 import { describe, test, expect } from "../harness.ts";
 import { createServer, type Socket } from "node:net";
 import {
-  caseTest, modeIs, WIN, AUTH, ENABLED, PROFILES_FILE, ROOT, RS_IMPL, SELF, TS_IMPL,
+  backOnWindows, caseTest, modeIs, WIN, AUTH, ENABLED, PROFILES_FILE, ROOT, RS_IMPL, SELF, TS_IMPL,
   all, exits, handedBack, has, parity, run, same,
   type Case, type InlineFixtures, type Outcome, type Route,
 } from "./runner.ts";
@@ -254,10 +254,24 @@ const RELAY: Case[] = [
 
 // ─────────────────────────────── tests ───────────────────────────────
 
+/** What Windows leaves to the JavaScript: a browser's files, a token read
+ *  from stdin (none given with --token), and relay init's files. */
+const BROWSER = /^--from-(chrome|firefox|all|desktop)$/;
+const tokenGiven = (args: string[]) =>
+  args.some((a, i) => (a.startsWith("--token=") && a.length > "--token=".length) || (args[i - 1] === "--token" && a !== "" && !a.startsWith("-")));
+function savedOnWindows(c: Case): Case {
+  // Two browsers are refused before either is read.
+  if (c.args.filter((a) => BROWSER.test(a) && a !== "--from-desktop").length > 1) return c;
+  if (c.args.some((a) => BROWSER.test(a))) return backOnWindows(c, "the browsers' files are read by the JavaScript there");
+  if (!tokenGiven(c.args)) return backOnWindows(c, "a token piped in is read by the JavaScript there");
+  return c;
+}
+const relayOnWindows = (c: Case): Case => (c.args[1] === "init" ? backOnWindows(c, "relay init's paths and files are the JavaScript's there") : c);
+
 parity("parity: auth (reading)", READS);
-parity("parity: auth token and login (saving a token)", SAVES);
+parity("parity: auth token and login (saving a token)", SAVES.map(savedOnWindows));
 parity("parity: auth save, use and logout", WRITES);
-parity("parity: relay init and health", RELAY);
+parity("parity: relay init and health", RELAY.map(relayOnWindows));
 
 // ─────────────────────────────── handed back ───────────────────────────────
 

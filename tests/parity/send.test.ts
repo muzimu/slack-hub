@@ -16,7 +16,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  caseTest, ENABLED, HERE, PROFILES_FILE, ROOT, RS_IMPL, SELF, TS_IMPL, USERS, all, dump, exits, handedBack, has, onATerminal, run, same, user,
+  STDIN_TEXT_ON_WINDOWS, backOnWindows, caseTest, ENABLED, HERE, PROFILES_FILE, ROOT, RS_IMPL, SELF, TS_IMPL, USERS, all, dump, exits, handedBack, has, onATerminal, run, same, user,
   type Case, type InlineFixtures, type Outcome, type Route,
 } from "./runner.ts";
 import { bunGives } from "./write-text.ts";
@@ -311,7 +311,7 @@ const REFUSED: Case[] = [
 sendParity("parity: send's confirm gate", GATE.map(q));
 sendParity("parity: send's text (escapes, URLs, mentions, the lint)", TEXT.map(q));
 sendParity("parity: send's warnings", WARN.map(q));
-sendParity("parity: send's stdin and empty messages", INPUT.map(q));
+sendParity("parity: send's stdin and empty messages", INPUT.map((c) => q(c.name.startsWith("stdin:") ? backOnWindows(c, STDIN_TEXT_ON_WINDOWS) : c)));
 sendParity("parity: send's destinations", DEST.map(q));
 sendParity("parity: send --to", TO_CASES.map(q));
 sendParity("parity: send --as-bot", AS_BOT.map(q));

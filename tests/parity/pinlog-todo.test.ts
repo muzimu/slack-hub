@@ -105,6 +105,8 @@ const ON = (text: string, extra: InlineFixtures = {}): InlineFixtures => ({ ...B
 const BOT_FX: InlineFixtures = { ...BASE, "auth.test": { __byAuth: { [`Bearer ${BOT}`]: BOT_AUTH, "*": AUTH } } };
 const NO_BOARDS: InlineFixtures = { ...BASE, "conversations.history": msgs([{ ts: "1700000300.000300", user: "U00000002", text: "chatter" }]) };
 const LONG = "x".repeat(40_001);
+/** A command line Windows does not start: past its 32,767 characters. */
+const TOO_LONG_FOR_WINDOWS = { win32: "a command line past the 32,767 characters Windows takes" };
 const ACME = { ".config/slack-cli/profiles.json": JSON.stringify({ profiles: { acme: { token: "xoxp-acme", team: "Acme", teamId: "T00000001", url: "https://acme.slack.com/", user: "me" } } }) };
 
 // ─────────────────────────────── pinlog new ───────────────────────────────
@@ -141,8 +143,8 @@ const NEW: Case[] = [
   { name: "new: a glued URL in the reason", args: ["pinlog", "new", CH, "ok", "see:https://x.example"], fixtures: BASE, check: all(exits(1), noRequests) },
   { name: "new: a glued URL, allowed", args: ["pinlog", "new", CH, "see:https://x.example", "--allow-url-adjacent"], fixtures: NO_BOARDS, check: has("stderr", "⚠ Warning: Ambiguous URL boundary") },
   { name: "new: a trailing dot is only warned about", args: ["pinlog", "new", CH, "see https://x.example."], fixtures: NO_BOARDS, check: has("stderr", "⚠ URL ends in punctuation") },
-  { name: "new: a state too long", args: ["pinlog", "new", CH, LONG], fixtures: BASE, check: all(exits(2), has("stderr", "Error: the HEAD (state + footer) is 40050 characters")) },
-  { name: "new: a reason too long", args: ["pinlog", "new", CH, "s", LONG], fixtures: BASE, check: all(exits(2), has("stderr", "Error: the reason is 40001 characters; Slack truncates past 40000."), noRequests) },
+  { name: "new: a state too long", skip: TOO_LONG_FOR_WINDOWS, args: ["pinlog", "new", CH, LONG], fixtures: BASE, check: all(exits(2), has("stderr", "Error: the HEAD (state + footer) is 40050 characters")) },
+  { name: "new: a reason too long", skip: TOO_LONG_FOR_WINDOWS, args: ["pinlog", "new", CH, "s", LONG], fixtures: BASE, check: all(exits(2), has("stderr", "Error: the reason is 40001 characters; Slack truncates past 40000."), noRequests) },
   { name: "new: an unknown channel", args: ["pinlog", "new", "#nope", "s"], fixtures: BASE, check: all(exits(1), has("stderr", "channel not found: #nope")) },
   { name: "new: channel_not_found, friendly", args: ["pinlog", "new", "#gtm", "s"], fixtures: { ...BASE, "conversations.list": { ok: false, error: "channel_not_found" } }, check: has("stderr", "Error: channel not found — check the target.") },
   { name: "new: history refused", args: ["pinlog", "new", CH, "s"], fixtures: { ...BASE, "conversations.history": { ok: false, error: "missing_scope" } }, check: all(exits(1), has("stderr", "Error: token lacks the the required scope (needed for conversations.history?channel=C00000001&limit=200)")) },
@@ -191,8 +193,8 @@ const SET: Case[] = [
   { name: "set: --file", args: ["pinlog", "set", ID, "--file", "b.md", "r"], files: { "work/b.md": "from the file\n" }, fixtures: BASE, check: has("stdout", "  from the file\n") },
   { name: "set: --file and two positionals", args: ["pinlog", "set", ID, "a", "b", "--file", "b.md"], fixtures: BASE, check: all(exits(2), has("stderr", "after <board>")) },
   { name: "set: --file without a reason", args: ["pinlog", "set", ID, "--file", "b.md"], files: { "work/b.md": "x" }, fixtures: BASE, check: exits(2) },
-  { name: "set: a log line too long", args: ["pinlog", "set", ID, "s", LONG], fixtures: BASE, check: all(exits(2), has("stderr", "Error: the log line is 40001 characters"), noRequests) },
-  { name: "set: a new HEAD too long", args: ["pinlog", "set", ID, LONG, "r"], fixtures: BASE, check: all(exits(2), has("stderr", "Error: the new HEAD (state + footer) is 40050 characters")) },
+  { name: "set: a log line too long", skip: TOO_LONG_FOR_WINDOWS, args: ["pinlog", "set", ID, "s", LONG], fixtures: BASE, check: all(exits(2), has("stderr", "Error: the log line is 40001 characters"), noRequests) },
+  { name: "set: a new HEAD too long", skip: TOO_LONG_FOR_WINDOWS, args: ["pinlog", "set", ID, LONG, "r"], fixtures: BASE, check: all(exits(2), has("stderr", "Error: the new HEAD (state + footer) is 40050 characters")) },
   { name: "set: no message there", args: ["pinlog", "set", `${CH}:1700000999.000100`, "s", "r"], fixtures: BASE, check: all(exits(1), has("stderr", "Error: no message at ts=1700000999.000100 in C00000001.\n")) },
   { name: "set: replies refused", args: ["pinlog", "set", ID, "s", "r"], fixtures: { ...BASE, "conversations.replies": { ok: false, error: "missing_scope" } }, check: all(exits(1), has("stderr", "Error: token lacks the the required scope (needed for conversations.replies?channel=C00000001&ts=1700000000.000100&limit=1)")) },
   { name: "set: a glued URL in the state", args: ["pinlog", "set", ID, "x:https://a.example", "r"], fixtures: BASE, check: all(exits(1), noRequests) },

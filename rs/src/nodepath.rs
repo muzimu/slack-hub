@@ -389,6 +389,23 @@ pub fn realpath_text(canonical: &str) -> Option<String> {
     realpath_text_as(canonical, WIN)
 }
 
+/// `realpathSync(raw)`, else `raw` where it throws (as the TypeScript's
+/// callers catch it); `None` where the binary cannot say which. On Linux and
+/// macOS the path `canonicalize` gives. On Windows bun 1.4's realpathSync
+/// keeps a path as it is written (an 8.3 short name like `RUNNER~1` stays,
+/// so does each name's case) where the final path of the file's handle
+/// spells it as the disk does: the answer is certain only where the two are
+/// the same, the path as written; a link or a different spelling is `None`.
+pub fn realpath_sync(raw: &str) -> Option<String> {
+    match std::fs::canonicalize(raw) {
+        Err(_) => Some(raw.to_string()),
+        Ok(p) => {
+            let real = realpath_text(p.to_str()?)?;
+            (!WIN || real == raw).then_some(real)
+        }
+    }
+}
+
 fn realpath_text_as(canonical: &str, win: bool) -> Option<String> {
     if !win {
         return Some(canonical.to_string());

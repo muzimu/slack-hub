@@ -22,7 +22,7 @@ import { describe, expect } from "../harness.ts";
 import { dirname, join } from "node:path";
 import { mkdirSync } from "node:fs";
 import { cpSync, rmSync } from "node:fs";
-import { ENABLED, caseTest, modeIs, ROOT, RS_IMPL, SELF, TS_IMPL, all, dump, exits, handedBack, has, pkg, run, same, user, type Case, type InlineFixtures, type Outcome } from "./runner.ts";
+import { ENABLED, WIN, withoutCheck, caseTest, modeIs, ROOT, RS_IMPL, SELF, TS_IMPL, all, dump, exits, handedBack, has, pkg, run, same, user, type Case, type InlineFixtures, type Outcome } from "./runner.ts";
 import { askBuildResolvedText, askBuildText, askBuildVoidText } from "../../ts/ask.ts";
 
 /** When this file loaded: every time in the seeded log is relative to it. */
@@ -186,7 +186,10 @@ const ENV = {
   FAKE_PS_LSTART: STARTED,
   FAKE_AY_TAKE: String(ALIVE),
 };
-const withFakes = (c: Case): Case => ({ ...c, files: { ...FAKES, ...c.files }, modes: { ...FAKE_MODES, ...c.modes }, env: { ...ENV, ...c.env } });
+/** On Windows the fakes (POSIX shell scripts) do not run, for the
+ *  TypeScript as for the binary: what a case's check looks for may not
+ *  happen there, so only the two outcomes are compared. */
+const withFakes = (c: Case): Case => ({ ...(WIN ? withoutCheck(c) : c), files: { ...FAKES, ...c.files }, modes: { ...FAKE_MODES, ...c.modes }, env: { ...ENV, ...c.env } });
 
 /** TypeScript and binary on one case; the binary must not hand back. */
 function bookParity(title: string, cases: Case[]): void {

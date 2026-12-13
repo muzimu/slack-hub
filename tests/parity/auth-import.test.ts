@@ -24,7 +24,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
-  AUTH, PROFILES_FILE, modeIs,
+  AUTH, PROFILES_FILE, backOnWindows, modeIs,
   all, exits, handedBack, has, onATerminal, parity,
   type Case, type Outcome, type Route, type Setup,
 } from "./runner.ts";
@@ -732,11 +732,16 @@ function noRealKeychain<T extends Setup>(cases: T[]): T[] {
   }));
 }
 
-parity("parity: auth login chrome", noRealKeychain(LOGIN_CHROME));
-parity("parity: auth cookie", noRealKeychain(COOKIE_CASES));
-parity("parity: auth firefox and auth login firefox", noRealKeychain(FIREFOX_CASES));
-parity("parity: auth login --from-*", noRealKeychain(FROM));
-parity("parity: auth app (prompts off a terminal)", noRealKeychain(APP));
+/** On Windows the browsers' files (and their encryption, DPAPI's there) and
+ *  the prompts' readline are the JavaScript's: each case is handed back. */
+const onWindows = (why: string) => <T extends Setup>(cases: T[]): T[] => cases.map((c) => backOnWindows(c, why));
+const browsersOnWindows = onWindows("the browsers' and the Slack app's files are read by the JavaScript there");
+
+parity("parity: auth login chrome", browsersOnWindows(noRealKeychain(LOGIN_CHROME)));
+parity("parity: auth cookie", browsersOnWindows(noRealKeychain(COOKIE_CASES)));
+parity("parity: auth firefox and auth login firefox", browsersOnWindows(noRealKeychain(FIREFOX_CASES)));
+parity("parity: auth login --from-*", browsersOnWindows(noRealKeychain(FROM)));
+parity("parity: auth app (prompts off a terminal)", onWindows("its prompts are the JavaScript's readline there")(noRealKeychain(APP)));
 parity("parity: macOS' Keychain", MAC_CASES);
 onATerminal("parity: auth's prompts on a terminal", noRealKeychain(TERMINAL));
 handedBack("parity: auth imports handed back", noRealKeychain(HANDED_BACK));

@@ -252,10 +252,6 @@ fn piped_token() -> Result<Option<String>, HandBack> {
 /// ts/auth.ts saveToken without a readline: verify with auth.test, then
 /// add the profile to profiles.json under `--name` or the team's slug.
 fn save_token(cfg: &Config, token: &str, name_override: Option<&str>) -> Result<i32, HandBack> {
-    // profiles.json's mode, as on Linux and macOS.
-    if !cfg!(unix) {
-        return Err(HandBack);
-    }
     // `Authorization: Bearer <token>`: bun's fetch trims a header value and
     // refuses some characters; only plain visible ASCII is sent as typed.
     if !token.bytes().all(|b| (0x21..=0x7e).contains(&b)) {
@@ -376,10 +372,6 @@ fn cmd_ls(cfg: &Config, o: WorkspaceOpts) -> Result<i32, HandBack> {
 
 /// `auth save --envfile f`: ts/auth.ts cmdAuthSave.
 fn cmd_save(cfg: &Config, o: SaveOpts) -> Result<i32, HandBack> {
-    // path.resolve and the chmods are those of Linux and macOS.
-    if !cfg!(unix) {
-        return Err(HandBack);
-    }
     let ws = o.workspace.as_deref();
     cfg.check_workspace(ws)?;
     let profiles = listed(cfg)?;
@@ -408,9 +400,6 @@ fn cmd_save(cfg: &Config, o: SaveOpts) -> Result<i32, HandBack> {
 /// `auth use <name> [-g]`: the `.slack-cli/` of the working directory is
 /// made first, also when the name turns out not to be a profile.
 fn cmd_use(cfg: &Config, o: NameOpts) -> Result<i32, HandBack> {
-    if !cfg!(unix) {
-        return Err(HandBack);
-    }
     cfg.check_workspace(o.workspace.as_deref())?;
     let store = Store::load(&cfg.home())?;
     let known = store.has(&o.name)?;
@@ -428,9 +417,6 @@ fn cmd_use(cfg: &Config, o: NameOpts) -> Result<i32, HandBack> {
 
 /// `auth logout <name>` (`rm`, `remove`).
 fn cmd_logout(cfg: &Config, o: NameOpts) -> Result<i32, HandBack> {
-    if !cfg!(unix) {
-        return Err(HandBack);
-    }
     cfg.check_workspace(o.workspace.as_deref())?;
     let mut store = Store::load(&cfg.home())?;
     if !store.has(&o.name)? {
@@ -446,9 +432,6 @@ fn cmd_logout(cfg: &Config, o: NameOpts) -> Result<i32, HandBack> {
 /// The profiles it lists first are held with stderr until the answer is
 /// certain to be given here.
 fn cmd_login(cfg: &Config, o: LoginOpts) -> Result<i32, HandBack> {
-    if !cfg!(unix) {
-        return Err(HandBack);
-    }
     cfg.check_workspace(o.workspace.as_deref())?;
     let existing = listed(cfg)?;
     if !existing.is_empty() {
@@ -488,6 +471,8 @@ thread_local! {
 /// `Buffer#toString("utf8")` decodes it. A stdin that is closed or a
 /// directory is the JavaScript's to report.
 fn read_stdin() -> Result<String, HandBack> {
+    // On Windows bun's `for await (const chunk of process.stdin)` is the
+    // JavaScript's to read (rs/src/escapes.rs stdin_bytes says why).
     if !cfg!(unix) {
         return Err(HandBack);
     }

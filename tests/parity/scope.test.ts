@@ -18,11 +18,11 @@
 import { describe, test, expect } from "../harness.ts";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { HERE, all, exits, modeIs, handedBack, has, parity, type Case, type InlineFixtures, type Outcome, type Route } from "./runner.ts";
+import { HERE, WIN, all, exits, modeIs, seps, handedBack, has, parity, type Case, type InlineFixtures, type Outcome, type Route } from "./runner.ts";
 import { bunWrites } from "./yaml-stringify.ts";
 
 const noRequests = (o: Outcome) => expect(o.requests).toEqual([]);
-const file = (path: string, text: string) => (o: Outcome) => expect(o.files[path]).toBe(text);
+const file = (path: string, text: string) => (o: Outcome) => expect(o.files[path] === undefined ? undefined : seps(o.files[path])).toBe(text);
 const mode = (path: string, m: string) => modeIs(path, m);
 const MIN = 60_000;
 
@@ -56,7 +56,7 @@ const INIT: Case[] = [
     args: ["init"], files: { [REGISTRY]: "# scopes\n  /a/.slack-hub  \n\n/b/.slack-hub\n/a/.slack-hub\n# end" },
     check: file(REGISTRY, "/a/.slack-hub\n/b/.slack-hub\n/a/.slack-hub\n<tmp>/home/work/.slack-hub\n"),
   },
-  { name: "init: a registry that has it already is left alone", args: ["init", "w"], files: { [REGISTRY]: "# mine\n{home}/work/w/.slack-hub\n" }, check: file(REGISTRY, "# mine\n<tmp>/home/work/w/.slack-hub\n") },
+  { name: "init: a registry that has it already is left alone", args: ["init", "w"], files: { [REGISTRY]: `# mine\n${WIN ? "{home}\\work\\w\\.slack-hub" : "{home}/work/w/.slack-hub"}\n` }, check: file(REGISTRY, "# mine\n<tmp>/home/work/w/.slack-hub\n") },
   { name: "init: SLACK_HUB_HOME holds the registry", args: ["init"], env: { SLACK_HUB_HOME: "{home}/hub" }, check: file("hub/scopes", "<tmp>/home/work/.slack-hub\n") },
   { name: "init: SLACK_HUB_HOME empty: the registry in the working directory", args: ["init"], env: { SLACK_HUB_HOME: "" }, check: file("work/scopes", "<tmp>/home/work/.slack-hub\n") },
   { name: "init: the global scope itself is not registered", args: ["init"], env: { SLACK_HUB_HOME: "{home}/work/.slack-hub" }, check: (o) => expect(o.files["work/.slack-hub/scopes"]).toBeUndefined() },
@@ -142,7 +142,7 @@ const ALIAS_SET: Case[] = [
   { name: "alias set: replies with no messages", args: set("#general:1700000000.000500"), fixtures: SLACK, files: { [`${SCOPE}/`]: "" } },
   { name: "alias set: an alias of a thread as the target", args: ["alias", "set", "copy", "board"], fixtures: SLACK, files: ALIASES, check: has("stdout", "copy → C00000001 1700000000.000100") },
   { name: "alias set: replacing one says what it was", args: set("#random"), fixtures: SLACK, files: ALIASES, check: has("stdout", "(was C00000001 1700000000.000100)") },
-  { name: "alias set: the same place again", args: ["alias", "set", "b-2", "C00000004"], fixtures: SLACK, files: ALIASES, check: (o) => expect(o.stdout).toBe("b-2 → C00000004 -  [<tmp>/home/work/.slack-hub]\n") },
+  { name: "alias set: the same place again", args: ["alias", "set", "b-2", "C00000004"], fixtures: SLACK, files: ALIASES, check: (o) => expect(seps(o.stdout)).toBe("b-2 → C00000004 -  [<tmp>/home/work/.slack-hub]\n") },
   { name: "alias set --shared: into settings.yml, its comments kept", args: set("#general:1700000000.000100", "--shared"), fixtures: SLACK, files: ALIASES },
   { name: "alias set --dir: another tree's scope", args: [...set("C00000002"), "--dir", "{home}/lane"], fixtures: SLACK, files: { "lane/.slack-hub/": "" }, check: has("stdout", "[<tmp>/home/lane/.slack-hub]") },
   { name: "alias set: a restricted scope refuses", args: set("C00000001"), fixtures: SLACK, files: { [`${SCOPE}/settings.yml`]: "restrict_to_subscriptions: true\n" }, check: all(exits(2), has("stderr", "is restricted (restrict_to_subscriptions in settings.yml)")) },

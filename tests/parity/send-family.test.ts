@@ -14,7 +14,7 @@ import { spawnSync } from "node:child_process";
 import { readlinkSync } from "node:fs";
 import { join } from "node:path";
 import {
-  caseTest, ENABLED, ROOT, RS_IMPL, SELF, TS_IMPL, USERS, all, dump, exits, handedBack, has, onATerminal, run, same, user,
+  STDIN_TEXT_ON_WINDOWS, backOnWindows, caseTest, ENABLED, ROOT, RS_IMPL, SELF, TS_IMPL, USERS, all, dump, exits, handedBack, has, onATerminal, run, same, user,
   type Case, type InlineFixtures, type Outcome, type Route,
 } from "./runner.ts";
 import { askBuildResolvedText, askBuildText, askBuildVoidText } from "../../ts/ask.ts";
@@ -312,9 +312,9 @@ const REPLY: Case[] = [
   { name: "reply: no destination", args: ["reply"], fixtures: REPLY_FX, check: all(exits(1), has("stderr", "Error: message is empty")) },
   { name: "reply: a message but no destination", args: ["reply", "", "on it"], fixtures: REPLY_FX, check: all(exits(2), has("stderr", "Error: reply needs a destination (alias, permalink, #chan:<ts>) or --to <permalink>")) },
   { name: "reply: an empty message", args: ["reply", `#general:${TS1}`, " "], fixtures: REPLY_FX, check: all(exits(1), noRequests) },
-  { name: "reply: stdin", args: ["reply", `#general:${TS1}`, "-"], stdin: "from a pipe\n", files: scope("prefix: \"[ops]\"\n"), fixtures: REPLY_FX, check: has("stdout", "  Message: [ops] from a pipe\n") },
-  { name: "reply: stdin with --to", args: ["reply", "--to", LINK1, "-"], stdin: "piped\n", fixtures: REPLY_FX, check: has("stdout", "  Message: piped\n") },
-  { name: "reply: stdin that is `-` itself", args: ["reply", `#general:${TS1}`, "-"], stdin: "-\n", fixtures: REPLY_FX, check: has("stderr", "Error: message is empty") },
+  backOnWindows({ name: "reply: stdin", args: ["reply", `#general:${TS1}`, "-"], stdin: "from a pipe\n", files: scope("prefix: \"[ops]\"\n"), fixtures: REPLY_FX, check: has("stdout", "  Message: [ops] from a pipe\n") }, STDIN_TEXT_ON_WINDOWS),
+  backOnWindows({ name: "reply: stdin with --to", args: ["reply", "--to", LINK1, "-"], stdin: "piped\n", fixtures: REPLY_FX, check: has("stdout", "  Message: piped\n") }, STDIN_TEXT_ON_WINDOWS),
+  backOnWindows({ name: "reply: stdin that is `-` itself", args: ["reply", `#general:${TS1}`, "-"], stdin: "-\n", fixtures: REPLY_FX, check: has("stderr", "Error: message is empty") }, STDIN_TEXT_ON_WINDOWS),
   { name: "reply: an unknown channel", args: ["reply", `#nope:${TS1}`, "x"], fixtures: REPLY_FX, check: exits(1) },
   { name: "reply: restricted, a subscribed thread", args: ["reply", "standup", "on it"], files: scope(`restrict_to_subscriptions: true\nprefix: "[ops]"\n${SUBS}`), fixtures: REPLY_FX, check: has("stdout", "  Message: [ops] on it\n") },
   { name: "reply: restricted, a channel subscription takes its threads", args: ["reply", `#general:${TS2}`, "on it"], files: scope(`restrict_to_subscriptions: true\n${SUBS}`), fixtures: REPLY_FX, check: exits(1) },

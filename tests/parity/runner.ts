@@ -685,7 +685,8 @@ export const PROFILES_FILE = { ".config/slack-cli/profiles.json": PROFILES };
 /** On Windows a path a check names with `/` is printed with `\` (path.win32,
  *  or JSON-escaped): the separators are taken as one there. The outcomes
  *  themselves are compared as printed. */
-const seps = (t: string): string => (WIN ? t.replace(/\\+/g, "/") : t);
+/** On Windows, `\` as `/`: the paths a case's check looks for, as written. */
+export const seps = (t: string): string => (WIN ? t.replace(/\\+/g, "/") : t);
 export const has = (where: "stdout" | "stderr", text: string) => (o: Outcome) => expect(seps(o[where])).toContain(seps(text));
 /** A file's (or directory's) permission bits, on the systems that have them:
  *  Windows keeps a read-only flag only, which the outcomes still compare. */
@@ -708,6 +709,22 @@ export function skipHere(c: Setup): string | undefined {
   if (WIN && c.killAfter !== undefined) return "ended by SIGTERM";
   return undefined;
 }
+
+/** `c` without its check: compared, and nothing more looked for. */
+export function withoutCheck<T extends { check?: unknown }>(c: T): Omit<T, "check"> {
+  const { check: _, ...rest } = c;
+  return rest;
+}
+
+/** `c`, handed back to the JavaScript on Windows (its `handback`), with why. */
+export function backOnWindows<T extends Setup>(c: T, why: string): T {
+  return { ...c, handback: { ...c.handback, win32: c.handback?.win32 ?? why } };
+}
+
+/** Why a command that reads stdin as ts/cli.ts stdinText does (`await
+ *  Bun.stdin.text()`) is handed back on Windows: there bun 1.4 ends it at
+ *  that line, exit 0 and nothing said, before it has read a byte. */
+export const STDIN_TEXT_ON_WINDOWS = "bun 1.4's Bun.stdin.text() ends the command, exit 0, nothing said";
 
 /** Slack methods that change something: a case the binary hands back must
  *  not have sent any of them first (the JavaScript would send it again). */

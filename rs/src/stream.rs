@@ -907,10 +907,7 @@ impl<'a> Stream<'a> {
 
     fn save(&self) -> Result<(), E> {
         let path = &self.opts.state_path;
-        let dir = dirname(path);
-        if !std::path::Path::new(&dir).is_dir() {
-            std::fs::create_dir_all(&dir).map_err(|e| fs_error(&e, "mkdir", &dir))?;
-        }
+        mkdir_p(&dirname(path))?;
         let tmp = format!("{path}.tmp-{}", std::process::id());
         std::fs::write(&tmp, js::stringify(&Value::Object(self.state.clone()))).map_err(|e| fs_error(&e, "open", &tmp))?;
         std::fs::rename(&tmp, path).map_err(|e| E::Other(format!("{} '{tmp}' -> '{path}'", crate::profiles_write::fs_message(&e, "rename", None))))
@@ -975,10 +972,7 @@ impl<'a> Stream<'a> {
     fn acquire_lock(&mut self) -> Result<(), E> {
         let path = &self.opts.state_path;
         let lock = format!("{path}.lock");
-        let dir = dirname(&lock);
-        if !std::path::Path::new(&dir).is_dir() {
-            std::fs::create_dir_all(&dir).map_err(|e| fs_error(&e, "mkdir", &dir))?;
-        }
+        mkdir_p(&dirname(&lock))?;
         let pid = std::process::id().to_string();
         let create = || std::fs::OpenOptions::new().write(true).create_new(true).open(&lock).and_then(|mut f| std::io::Write::write_all(&mut f, pid.as_bytes()));
         if create().is_err() {
@@ -2005,6 +1999,23 @@ fn prune(state: &mut Map<String, Value>, key: &str, oldest: f64) {
     }
 }
 
+/// `mkdirSync(dir, { recursive: true })`. bun 1.4 on Windows throws EEXIST
+/// for `.` (the directory of a `--state` given by its bare name), where it
+/// should do nothing; for `..` nothing is known there: handed back.
+fn mkdir_p(dir: &str) -> Result<(), E> {
+    if cfg!(windows) && dir == "." {
+        // ERROR_ALREADY_EXISTS, which is EEXIST to libuv and bun.
+        return Err(fs_error(&std::io::Error::from_raw_os_error(183), "mkdir", dir));
+    }
+    if cfg!(windows) && dir == ".." {
+        return Err(E::HandBack);
+    }
+    if !std::path::Path::new(dir).is_dir() {
+        std::fs::create_dir_all(dir).map_err(|e| fs_error(&e, "mkdir", dir))?;
+    }
+    Ok(())
+}
+
 fn fs_error(e: &std::io::Error, syscall: &str, path: &str) -> E {
     E::Other(crate::profiles_write::fs_message(e, syscall, Some(std::path::Path::new(path))))
 }
@@ -2041,7 +2052,7 @@ fn pid_alive(pid: f64) -> bool {
 /// process and finds it still running; a process it may not open is alive
 /// (EPERM), one that is gone (no such pid) is not.
 #[cfg(windows)]
-fn pid_alive(pid: f64) -> bool {
+pub(crate) fn pid_alive(pid: f64) -> bool {
     use crate::realtime::win32;
     if !(1.0..=i32::MAX as f64).contains(&pid) || pid.fract() != 0.0 {
         return false;

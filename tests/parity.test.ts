@@ -341,7 +341,7 @@ const HANDED_BACK: Route[] = [
   { name: "BUN_OPTIONS", args: ["search", "q"], env: { BUN_OPTIONS: "--smol" } },
   { name: "a cache.json that is not JSON", args: ["search", "q"], files: { ".config/slack-cli/cache.json": "{nope" } },
   // The home is USERPROFILE on Windows.
-  { name: "HOME unset", args: ["search", "q"], env: WIN ? { USERPROFILE: null } : { HOME: null } },
+  { name: "HOME unset", args: ["search", "q"], env: { HOME: null }, skip: { win32: "libuv gives a child the parent's USERPROFILE where its environment has none" } },
   // How bun's fetch and Rust's HTTP client read these is not proven the same.
   { name: "HTTPS_PROXY", args: ["search", "q"], env: { HTTPS_PROXY: "http://127.0.0.1:9" } },
   { name: "no_proxy", args: ["search", "q"], env: { no_proxy: "*" } },
@@ -412,7 +412,13 @@ describe.skipIf(!ENABLED || SELF)("parity: without bun", () => {
       writeFileSync(join(path, "node"), '#!/bin/sh\necho "node was given $1" >&2\nexit 9\n', { mode: 0o755 });
       const out = await run(RS_IMPL, { args: ["stream", "-e", "("] }, { SLACK_HUB_PACKAGE_ROOT: root, PATH: path });
       const script = join(root, "ts", "cli.ts");
-      expect({ stdout: out.stdout, stderr: out.stderr, exit: out.exit }).toEqual({
+      // Windows: in the words and exit code of the command prompt's shim
+      // (rs/src/js_fallback.rs missing_runtime).
+      expect({ stdout: out.stdout, stderr: out.stderr, exit: out.exit }).toEqual(WIN ? {
+        stdout: "",
+        stderr: `cannot run ${script}: it needs bun; bun was not found in PATH. See https://bun.sh\n`,
+        exit: 1,
+      } : {
         stdout: "",
         stderr: `cannot run ${script}: it needs bun, which could not be started (No such file or directory (os error 2)). See https://bun.sh\n`,
         exit: 127,

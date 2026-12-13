@@ -228,10 +228,7 @@ fn answer(ready: &Ready, argv: &Argv) -> Result<i32, HandBack> {
         // `path.win32` and libuv give them (rs/src/nodepath.rs).
         Some(c) => {
             let raw = crate::profiles_write::resolve(&cfg.cwd, &c).ok_or(HandBack)?;
-            Some(match std::fs::canonicalize(&raw) {
-                Ok(p) => crate::nodepath::realpath_text(p.to_str().ok_or(HandBack)?).unwrap_or(raw),
-                Err(_) => raw,
-            })
+            Some(crate::nodepath::realpath_sync(&raw).ok_or(HandBack)?)
         }
     };
 
