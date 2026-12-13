@@ -23,7 +23,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  ENABLED, HERE, ROOT, RS_IMPL, SELF, TS_IMPL, USERS, all, dump, exits, handedBack, has, run, same,
+  caseTest, ENABLED, HERE, ROOT, RS_IMPL, SELF, TS_IMPL, USERS, all, dump, exits, handedBack, has, run, same,
   type Case, type InlineFixtures, type Outcome, type Route,
 } from "./runner.ts";
 import { redactJson } from "./redact-corpus.ts";
@@ -32,7 +32,7 @@ import { redactJson } from "./redact-corpus.ts";
 function nativeParity(title: string, cases: Case[]): void {
   describe.skipIf(!ENABLED)(title, () => {
     for (const c of cases) {
-      test(c.name, { timeout: 60_000 }, async () => {
+      caseTest(c, 60_000, async () => {
         const tsOut = await run(TS_IMPL, c);
         c.check?.(tsOut);
         expect(tsOut.signal).toBeNull();

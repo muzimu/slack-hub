@@ -14,7 +14,7 @@ import { spawnSync } from "node:child_process";
 import { readlinkSync } from "node:fs";
 import { join } from "node:path";
 import {
-  ENABLED, ROOT, RS_IMPL, SELF, TS_IMPL, USERS, all, dump, exits, handedBack, has, onATerminal, run, same, user,
+  caseTest, ENABLED, ROOT, RS_IMPL, SELF, TS_IMPL, USERS, all, dump, exits, handedBack, has, onATerminal, run, same, user,
   type Case, type InlineFixtures, type Outcome, type Route,
 } from "./runner.ts";
 import { askBuildResolvedText, askBuildText, askBuildVoidText } from "../../ts/ask.ts";
@@ -28,7 +28,7 @@ const NATIVE_ENV = SELF ? {} : { SLACK_HUB_PACKAGE_ROOT: ROOT, RUSTIFY_HANDBACK_
 function familyParity(title: string, cases: Case[]): void {
   describe.skipIf(!ENABLED)(title, () => {
     for (const c of cases) {
-      test(c.name, { timeout: 60_000 }, async () => {
+      caseTest(c, 60_000, async () => {
         const tsOut = await run(TS_IMPL, c);
         c.check?.(tsOut);
         expect(tsOut.signal).toBeNull();
@@ -52,7 +52,7 @@ async function codeFor(c: Case): Promise<string> {
 function confirmed(title: string, cases: Case[]): void {
   describe.skipIf(!ENABLED)(title, () => {
     for (const c of cases) {
-      test(c.name, { timeout: 90_000 }, async () => {
+      caseTest(c, 90_000, async () => {
         const code = await codeFor(c);
         const cc = { ...c, args: [...c.args, `--code=${code}`] };
         const tsOut = await run(TS_IMPL, cc);

@@ -18,11 +18,11 @@
 // The binary runs with the real package as its root and with
 // RUSTIFY_HANDBACK_TRACE set, so an outcome equal to the TypeScript's is the
 // binary's own.
-import { describe, test, expect } from "../harness.ts";
+import { describe, expect } from "../harness.ts";
 import { dirname, join } from "node:path";
 import { mkdirSync } from "node:fs";
 import { cpSync, rmSync } from "node:fs";
-import { ENABLED, ROOT, RS_IMPL, SELF, TS_IMPL, all, dump, exits, handedBack, has, pkg, run, same, user, type Case, type InlineFixtures, type Outcome } from "./runner.ts";
+import { ENABLED, caseTest, ROOT, RS_IMPL, SELF, TS_IMPL, all, dump, exits, handedBack, has, pkg, run, same, user, type Case, type InlineFixtures, type Outcome } from "./runner.ts";
 import { askBuildResolvedText, askBuildText, askBuildVoidText } from "../../ts/ask.ts";
 
 /** When this file loaded: every time in the seeded log is relative to it. */
@@ -190,7 +190,7 @@ function bookParity(title: string, cases: Case[]): void {
   describe.skipIf(!ENABLED)(title, () => {
     for (const raw of cases) {
       const c = withFakes(raw);
-      test(c.name, { timeout: 90_000 }, async () => {
+      caseTest(c, 90_000, async () => {
         const tsOut = await run(TS_IMPL, c);
         c.check?.(tsOut);
         expect(tsOut.signal).toBe(c.killAfter === undefined ? null : "SIGTERM");
@@ -398,7 +398,7 @@ bookParity("ask --pending: identities", IDENTITIES);
 describe.skipIf(!ENABLED || SELF)("ask --pending --push: the collect is the binary's own", () => {
   for (const raw of [PUSH[0]!, IDENTITIES[0]!, PUSH[PUSH.length - 1]!]) {
     const c = withFakes(raw);
-    test(c.name, { timeout: 90_000 }, async () => {
+    caseTest(c, 90_000, async () => {
       const root = pkg();
       cpSync(join(ROOT, "locales"), join(root, "locales"), { recursive: true });
       try {

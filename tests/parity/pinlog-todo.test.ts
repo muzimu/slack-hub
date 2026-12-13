@@ -10,11 +10,11 @@
 // attribution (SLACK_HUB_ATTRIBUTION=off); the ones about them keep them. The
 // HEAD's JST footer carries the minute of the run: the runner reads it as
 // `<now> JST` (jstNow) in the preview, the request bodies and the sent log.
-import { describe, test, expect } from "../harness.ts";
+import { describe, expect } from "../harness.ts";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  ENABLED, ROOT, RS_IMPL, SELF, TS_IMPL, all, dump, exits, handedBack, has, page, run, same,
+  caseTest, ENABLED, ROOT, RS_IMPL, SELF, TS_IMPL, all, dump, exits, handedBack, has, page, run, same,
   type Case, type InlineFixtures, type Outcome, type Route,
 } from "./runner.ts";
 
@@ -26,7 +26,7 @@ const quiet = (c: Case): Case => ({ ...c, env: { ...QUIET, ...c.env } });
 function nativeParity(title: string, cases: Case[]): void {
   describe.skipIf(!ENABLED)(title, () => {
     for (const c of cases) {
-      test(c.name, { timeout: 60_000 }, async () => {
+      caseTest(c, 60_000, async () => {
         const tsOut = await run(TS_IMPL, c);
         c.check?.(tsOut);
         expect(tsOut.signal).toBeNull();
@@ -50,7 +50,7 @@ async function codeFor(c: Case): Promise<string> {
 function confirmed(title: string, cases: Case[]): void {
   describe.skipIf(!ENABLED)(title, () => {
     for (const c of cases) {
-      test(c.name, { timeout: 90_000 }, async () => {
+      caseTest(c, 90_000, async () => {
         const code = await codeFor(c);
         const cc = { ...c, args: [...c.args, `--code=${code}`] };
         const tsOut = await run(TS_IMPL, cc);

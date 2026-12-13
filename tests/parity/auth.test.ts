@@ -12,7 +12,7 @@
 import { describe, test, expect } from "../harness.ts";
 import { createServer, type Socket } from "node:net";
 import {
-  AUTH, ENABLED, PROFILES_FILE, ROOT, RS_IMPL, SELF, TS_IMPL,
+  caseTest, AUTH, ENABLED, PROFILES_FILE, ROOT, RS_IMPL, SELF, TS_IMPL,
   all, exits, handedBack, has, parity, run, same,
   type Case, type InlineFixtures, type Outcome, type Route,
 } from "./runner.ts";
@@ -319,7 +319,7 @@ const AFTER_STDIN: Case[] = [
 
 describe.skipIf(!ENABLED || SELF)("parity: a hand-back after reading stdin gives the JavaScript the same stdin", () => {
   for (const c of AFTER_STDIN) {
-    test(c.name, { timeout: 60_000 }, async () => {
+    caseTest(c, 60_000, async () => {
       const tsOut = await run(TS_IMPL, c);
       const rsOut = await run(RS_IMPL, c, { SLACK_HUB_PACKAGE_ROOT: ROOT, RUSTIFY_HANDBACK_TRACE: "1" });
       expect(rsOut.stderr).toBe(`rustify: handed back to the JavaScript\n${tsOut.stderr}`);
