@@ -171,13 +171,32 @@ fn find_scope_from(cfg: &Config, start: &str) -> Result<Scope, Fail> {
     Ok(Scope { dir: global_scope_dir(cfg)?, global: true })
 }
 
+/// Whether reading `path` failed because it is a directory, which bun reports
+/// as `EISDIR: illegal operation on a directory, read`. On Windows the read
+/// fails before that, at the open (a directory opens only with
+/// FILE_FLAG_BACKUP_SEMANTICS), where bun opens it and its read fails
+/// instead: so there it is a directory that opens that way.
+pub fn is_dir_read(e: &std::io::Error, path: &str) -> bool {
+    #[cfg(unix)]
+    {
+        let _ = path;
+        e.raw_os_error() == Some(libc::EISDIR)
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        // ERROR_ACCESS_DENIED; FILE_FLAG_BACKUP_SEMANTICS.
+        e.raw_os_error() == Some(5) && std::fs::OpenOptions::new().read(true).custom_flags(0x0200_0000).open(path).and_then(|f| f.metadata()).is_ok_and(|m| m.is_dir())
+    }
+}
+
 /// `readFileSync(path, "utf8")`: the text, `Ok(None)` for ENOENT, or the
 /// message Node gives the error.
 pub fn read_file(path: &str) -> Result<Option<String>, Fail> {
     match std::fs::read(path) {
         Ok(bytes) => String::from_utf8(bytes).map(Some).map_err(|_| Fail::HandBack),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) if cfg!(unix) && e.raw_os_error() == Some(21) => Err(Fail::Error("EISDIR: illegal operation on a directory, read".into())),
+        Err(e) if is_dir_read(&e, path) => Err(Fail::Error("EISDIR: illegal operation on a directory, read".into())),
         Err(e) if cfg!(unix) && e.raw_os_error() == Some(20) => Err(Fail::Error(format!("ENOTDIR: not a directory, open '{path}'"))),
         Err(_) => Err(Fail::HandBack),
     }

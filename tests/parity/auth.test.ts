@@ -12,7 +12,7 @@
 import { describe, test, expect } from "../harness.ts";
 import { createServer, type Socket } from "node:net";
 import {
-  AUTH, ENABLED, PROFILES_FILE, ROOT, RS_IMPL, SELF, TS_IMPL,
+  backOnWindows, caseTest, modeIs, WIN, AUTH, ENABLED, PROFILES_FILE, ROOT, RS_IMPL, SELF, TS_IMPL,
   all, exits, handedBack, has, parity, run, same,
   type Case, type InlineFixtures, type Outcome, type Route,
 } from "./runner.ts";
@@ -22,9 +22,9 @@ const PROFILES_JSON = ".config/slack-cli/profiles.json";
 const noToken = { SLACK_TOKEN: null };
 const saved = (name: string) => (o: Outcome) => {
   expect(o.stdout).toContain(`Saved workspace "${name}" to profiles.json`);
-  expect(o.modes[PROFILES_JSON]).toBe("600");
+  modeIs(PROFILES_JSON, "600")(o);
 };
-const wrote = (path: string, mode = "600") => (o: Outcome) => expect(o.modes[path]).toBe(mode);
+const wrote = (path: string, mode = "600") => modeIs(path, mode);
 /** auth.test answering for the team "Acme Corp — 東京!". */
 const TEAM: InlineFixtures = { "auth.test": { ok: true, team_id: "T00000003", user_id: "U00000003", user: "carol", team: "Acme Corp — 東京!", url: "https://acme-tokyo.slack.com/" } };
 // A profiles.json the TypeScript wrote by hand: JSON.stringify shapes it anew.
@@ -254,10 +254,24 @@ const RELAY: Case[] = [
 
 // ─────────────────────────────── tests ───────────────────────────────
 
+/** What Windows leaves to the JavaScript: a browser's files, a token read
+ *  from stdin (none given with --token), and relay init's files. */
+const BROWSER = /^--from-(chrome|firefox|all|desktop)$/;
+const tokenGiven = (args: string[]) =>
+  args.some((a, i) => (a.startsWith("--token=") && a.length > "--token=".length) || (args[i - 1] === "--token" && a !== "" && !a.startsWith("-")));
+function savedOnWindows(c: Case): Case {
+  // Two browsers are refused before either is read.
+  if (c.args.filter((a) => BROWSER.test(a) && a !== "--from-desktop").length > 1) return c;
+  if (c.args.some((a) => BROWSER.test(a))) return backOnWindows(c, "the browsers' files are read by the JavaScript there");
+  if (!tokenGiven(c.args)) return backOnWindows(c, "a token piped in is read by the JavaScript there");
+  return c;
+}
+const relayOnWindows = (c: Case): Case => (c.args[1] === "init" ? backOnWindows(c, "relay init's paths and files are the JavaScript's there") : c);
+
 parity("parity: auth (reading)", READS);
-parity("parity: auth token and login (saving a token)", SAVES);
+parity("parity: auth token and login (saving a token)", SAVES.map(savedOnWindows));
 parity("parity: auth save, use and logout", WRITES);
-parity("parity: relay init and health", RELAY);
+parity("parity: relay init and health", RELAY.map(relayOnWindows));
 
 // ─────────────────────────────── handed back ───────────────────────────────
 
@@ -278,13 +292,15 @@ const HANDED_BACK: Route[] = [
   // Names a JavaScript object answers to without having them.
   { name: "auth use toString", args: ["auth", "use", "toString"], files: PROFILES_FILE },
   { name: "auth logout __proto__", args: ["auth", "logout", "__proto__"], files: PROFILES_FILE },
-  { name: "auth token --token --name __proto__", args: ["auth", "token", "--token", "xoxp-x", "--name", "__proto__"], fixtures: AUTH, requests: "some" },
+  // After auth.test; on Windows, where the binary leaves saving a token to
+  // the JavaScript, before it.
+  { name: "auth token --token --name __proto__", args: ["auth", "token", "--token", "xoxp-x", "--name", "__proto__"], fixtures: AUTH, ...(WIN ? {} : { requests: "some" as const }) },
   // A token bun's fetch would send otherwise, or not at all.
   { name: "auth token --token with a space", args: ["auth", "token", "--token", "xoxp-a b"] },
   { name: "login --token with non-ASCII", args: ["login", "--token", "xoxp-ü"] },
   // Answers the TypeScript reports in its runtime's words. (No answer, or one
   // that is not JSON, is in its own words now: see SAVES.)
-  { name: "auth token --token: a team that is not a string", args: ["auth", "token", "--token", "xoxp-x"], fixtures: { "auth.test": { ok: true, team: 5 } }, requests: "some" },
+  { name: "auth token --token: a team that is not a string", args: ["auth", "token", "--token", "xoxp-x"], fixtures: { "auth.test": { ok: true, team: 5 } }, ...(WIN ? {} : { requests: "some" as const }) },
   { name: "auth save --envfile: a directory", args: ["auth", "save", "--envfile", "dir"], files: { ...SELECTED_ALICE, "work/dir/": "" } },
   { name: "auth save --envfile \"\"", args: ["auth", "save", "--envfile", ""], files: SELECTED_ALICE },
   { name: "auth: no-native override", args: ["auth", "token"], env: { SLACK_HUB_NO_NATIVE: "1" } },
@@ -319,7 +335,7 @@ const AFTER_STDIN: Case[] = [
 
 describe.skipIf(!ENABLED || SELF)("parity: a hand-back after reading stdin gives the JavaScript the same stdin", () => {
   for (const c of AFTER_STDIN) {
-    test(c.name, { timeout: 60_000 }, async () => {
+    caseTest(c, 60_000, async () => {
       const tsOut = await run(TS_IMPL, c);
       const rsOut = await run(RS_IMPL, c, { SLACK_HUB_PACKAGE_ROOT: ROOT, RUSTIFY_HANDBACK_TRACE: "1" });
       expect(rsOut.stderr).toBe(`rustify: handed back to the JavaScript\n${tsOut.stderr}`);

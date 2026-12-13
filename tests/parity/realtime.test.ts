@@ -10,9 +10,10 @@
 // makes them `<now-N>`. The relay (`/ws`, `/stream`) and RTM are the mock's
 // scripted WebSocket and SSE endpoints; those connections are compared apart
 // from the Web API calls (`sockets`).
-import { AUTH, USERS, all, exits, handedBack, has, parity, type Case, type InlineFixtures, type Outcome, type Route } from "./runner.ts";
+import { AUTH, USERS, WIN, withoutCheck, all, exits, handedBack, has, parity, type Case, type InlineFixtures, type Outcome, type Route } from "./runner.ts";
 import { expect } from "../harness.ts";
 import { createHash } from "node:crypto";
+import { spawnSync } from "node:child_process";
 import { VERSION } from "../../sdk/version.ts";
 
 const noRequests = (o: Outcome) => expect(o.requests).toEqual([]);
@@ -58,7 +59,7 @@ const AGENT_RUN: Case[] = [
   { name: "agent run: the command's own -- and options", args: [...RUN, "--", "sh", "-c", "echo \"$@\"", "x", "--", "--help", "-1"], env: BOT, fixtures: OK, check: has("stdout", "-- --help -1") },
   { name: "agent run: a command that is not there", args: [...RUN, "--", "no-such-command-p15"], env: BOT, fixtures: OK, check: all(exits(127), has("stderr", "agent: could not start command")) },
   { name: "agent run: a command that is not executable", args: [...RUN, "--", "/etc/passwd"], env: BOT, fixtures: OK, check: exits(127) },
-  { name: "agent run: killed by a signal of its own", args: [...RUN, "--", "sh", "-c", "kill -TERM $$"], env: BOT, fixtures: OK, check: exits(143) },
+  { name: "agent run: killed by a signal of its own", skip: { win32: "a child cannot end itself by a signal on Windows" }, args: [...RUN, "--", "sh", "-c", "kill -TERM $$"], env: BOT, fixtures: OK, check: exits(143) },
   { name: "agent run: no command", args: [...RUN], env: BOT, fixtures: OK, check: all(exits(1), has("stderr", "agent run requires -- <command...>")) },
   { name: "agent run: an empty command", args: [...RUN, "--", ""], env: BOT, fixtures: OK, check: exits(1) },
   { name: "agent run: --help after -- is the command's", args: ["agent", "run", "x", "--", "--help"], check: all(exits(1), has("stderr", "Agent commands require a bot token")) },
@@ -762,7 +763,7 @@ const HANDED_BACK: Route[] = [
   { name: "stream -i: a \\u escape", args: ["stream", "-e", "\\u0041", "-i", "--once"] },
   { name: "stream: an interval past setTimeout's range", args: ["stream", "-e", "x", "--interval", "30d"] },
   { name: "stream: an empty --state", args: ["stream", "-e", "x", "--state="] },
-  { name: "stream: a state file only JSON.parse words the error of", args: ["stream", "-e", "x", "--once", "--state", "s.json"], env: BOT_ENV, fixtures: AUTH, files: { "work/s.json": "{not json" }, requests: "some" },
+  { name: "stream: a state file only JSON.parse words the error of", args: ["stream", "-e", "x", "--once", "--state", "st/s.json"], env: BOT_ENV, fixtures: AUTH, files: { "work/st/s.json": "{not json" }, requests: "some" },
   { name: "watch: a --filter whose error only JavaScriptCore words", args: ["watch", "D00000001", "--filter", "a**"] },
   { name: "watch: \\u{…} without the u flag", args: ["watch", "D00000001", "--filter", "\\u{41}", "--once"] },
   { name: "tail: a negative --interval", args: ["tail", "#general", "--interval", "-1"] },
@@ -790,7 +791,16 @@ parity("parity: agent run", AGENT_RUN);
 parity("parity: inbox listen", INBOX_LISTEN);
 parity("parity: tail", TAIL_CASES);
 parity("parity: tail over RTM", RTM_CASES);
-parity("parity: stream", STREAM_CASES);
+/** bun 1.4 on Windows: mkdirSync(".", { recursive: true }) throws EEXIST, so
+ *  a `--state` in the working directory itself is a fatal error there, for
+ *  the TypeScript as for the binary (rs/src/stream.rs mkdir_p). Such a case
+ *  is compared without its check there; its lock is tried in a folder. */
+const stateInCwd = (c: Case): Case => (WIN && c.args.includes("s.json") ? withoutCheck(c) : c);
+const LOCKS_IN_A_FOLDER: Case[] = WIN ? [
+  { name: "stream --once: a state file in a folder in use by a live stream", args: STREAM("--once", "--state", "st/s.json"), env: BOT_ENV, fixtures: { ...STREAM_BASE, ...MESSAGES }, files: { "work/st/s.json.lock": `${process.pid}\n` }, nowTs: CLOCK, check: all(exits(3), has("stderr", `another slack stream (pid ${process.pid}) already uses st/s.json`)) },
+  { name: "stream --once: a stale lock in a folder is taken over", args: STREAM(...ONCE_SINCE, "--state", "st/s.json"), env: BOT_ENV, fixtures: { ...STREAM_BASE, ...MESSAGES }, files: { "work/st/s.json.lock": String(spawnSync("cmd", ["/c", "exit 0"]).pid) }, nowTs: CLOCK, check: exits(0) },
+] : [];
+parity("parity: stream", [...STREAM_CASES.map(stateInCwd), ...LOCKS_IN_A_FOLDER]);
 parity("parity: stream over the relay", RELAY_CASES);
 parity("parity: watch", WATCH_CASES);
 handedBack("parity: long-running commands handed back to the JavaScript", HANDED_BACK);

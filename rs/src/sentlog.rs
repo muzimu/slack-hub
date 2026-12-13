@@ -540,7 +540,12 @@ pub fn pid_alive(pid: f64) -> bool {
         }
         std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
     }
-    #[cfg(not(unix))]
+    // libuv's kill(pid, 0), as on Windows bun's process.kill runs it.
+    #[cfg(windows)]
+    {
+        crate::stream::pid_alive(pid)
+    }
+    #[cfg(not(any(unix, windows)))]
     {
         false
     }
@@ -610,8 +615,7 @@ mod tests {
 
     #[test]
     fn pids() {
-        // Windows: no pid is known to run (the JavaScript answers there).
-        assert_eq!(pid_alive(f64::from(std::process::id())), cfg!(unix));
+        assert!(pid_alive(f64::from(std::process::id())));
         for dead in [0.0, -1.0, 1.5, f64::NAN, 2_147_483_648.0, 2_147_480_000.0] {
             assert!(!pid_alive(dead), "{dead}");
         }

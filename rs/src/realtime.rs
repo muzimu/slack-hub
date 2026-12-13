@@ -9,9 +9,10 @@
 //! thread (a relay bell, a child's exit). The main thread does all the
 //! printing, since rs/src/out.rs keeps its state per thread.
 //!
-//! Windows has no signals but console control events, which are caught as
-//! the signals they stand for: Ctrl+C and Ctrl+Break as SIGINT, the console
-//! closing (or the session ending) as SIGTERM.
+//! Windows has no signals but console control events, which libuv (bun's
+//! process.on there) turns into SIGINT (Ctrl+C), SIGBREAK (Ctrl+Break) and
+//! SIGHUP (the console closing): the TypeScript's SIGINT handlers see Ctrl+C
+//! only, and so do the binary's.
 
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{Condvar, Mutex};
@@ -205,12 +206,15 @@ fn bit(sig: i32) -> u32 {
 
 /// The console control handler, on the thread Windows starts for the event:
 /// one standing for a caught signal is handled here, any other goes on to
-/// the next handler (in the end the default, ExitProcess).
+/// the next handler (in the end the default, ExitProcess). libuv, which bun's
+/// process.on uses there, makes Ctrl+C SIGINT, Ctrl+Break SIGBREAK and
+/// closing the console SIGHUP, and leaves logging off and shutting down
+/// alone; the TypeScript listens for SIGINT and SIGTERM only, so Ctrl+C is
+/// the one event it handles, and every other ends it as Windows does.
 #[cfg(windows)]
 unsafe extern "system" fn on_console(event: u32) -> win32::Bool {
     let sig = match event {
-        win32::CTRL_C_EVENT | win32::CTRL_BREAK_EVENT => SIGINT,
-        win32::CTRL_CLOSE_EVENT | win32::CTRL_LOGOFF_EVENT | win32::CTRL_SHUTDOWN_EVENT => SIGTERM,
+        win32::CTRL_C_EVENT => SIGINT,
         _ => return 0,
     };
     if CAUGHT_SIGS.load(Ordering::SeqCst) & bit(sig) == 0 {
@@ -226,14 +230,6 @@ unsafe extern "system" fn on_console(event: u32) -> win32::Bool {
             f(sig);
         }
         ring();
-    }
-    if sig == SIGTERM {
-        // Windows ends the process as soon as this returns: hold it, so the
-        // woken main thread finishes (and exits) first, as libuv holds its
-        // CTRL_CLOSE_EVENT handler. Windows still ends it after its grace.
-        loop {
-            std::thread::park();
-        }
     }
     1
 }
@@ -270,18 +266,14 @@ pub mod win32 {
     pub type Bool = i32;
 
     pub const CTRL_C_EVENT: u32 = 0;
-    pub const CTRL_BREAK_EVENT: u32 = 1;
-    pub const CTRL_CLOSE_EVENT: u32 = 2;
-    pub const CTRL_LOGOFF_EVENT: u32 = 5;
-    pub const CTRL_SHUTDOWN_EVENT: u32 = 6;
 
-    pub const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+    pub const PROCESS_TERMINATE: u32 = 0x0001;
+    pub const PROCESS_QUERY_INFORMATION: u32 = 0x0400;
     pub const SYNCHRONIZE: u32 = 0x0010_0000;
     pub const STILL_ACTIVE: u32 = 259;
     pub const ERROR_ACCESS_DENIED: i32 = 5;
+    pub const ERROR_PRIVILEGE_NOT_HELD: i32 = 1314;
     pub const INFINITE: u32 = u32::MAX;
-    pub const WAIT_OBJECT_0: u32 = 0;
-    pub const WAIT_TIMEOUT: u32 = 0x102;
 
     #[link(name = "kernel32")]
     extern "system" {

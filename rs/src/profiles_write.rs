@@ -121,8 +121,47 @@ pub fn exists(path: &Path) -> bool {
     path.exists()
 }
 
+/// bun 1.4.0's `mkdirSync(dir, { recursive: true })` on Windows, before it
+/// makes anything, as measured on windows-latest: `Ok` where it goes on as
+/// elsewhere; `Err(Some(message))`, the error it throws (EEXIST for `.` and
+/// `..`, where it should do nothing; ENOTDIR where a folder on the way is a
+/// file); `Err(None)` where what it does is not known (`.` or `..` among
+/// other names, which it throws ENOENT for with no path, a trailing
+/// separator, a drive's root, an ancestor that cannot be read).
+pub fn bun_mkdir_on_windows(dir: &str) -> Result<(), Option<String>> {
+    if !cfg!(windows) {
+        return Ok(());
+    }
+    if dir == "." || dir == ".." {
+        return Err(Some(format!("EEXIST: file already exists, mkdir '{dir}'")));
+    }
+    if dir.is_empty() || dir.ends_with(['/', '\\']) || dir.split(['/', '\\']).any(|c| c == "." || c == "..") {
+        return Err(None);
+    }
+    let whole = Path::new(dir);
+    let mut p = whole;
+    loop {
+        match std::fs::metadata(p) {
+            Ok(m) if m.is_dir() => return Ok(()),
+            // The folder itself a file: EEXIST, as elsewhere.
+            Ok(_) if p == whole => return Ok(()),
+            Ok(_) => return Err(Some(format!("ENOTDIR: not a directory, mkdir '{dir}'"))),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => match p.parent() {
+                Some(up) if !up.as_os_str().is_empty() => p = up,
+                _ => return Ok(()),
+            },
+            Err(_) => return Err(None),
+        }
+    }
+}
+
 /// `mkdirSync(dir, { recursive: true })`.
 pub fn mkdir_p(dir: &Path) -> Result<(), HandBack> {
+    match bun_mkdir_on_windows(&dir.to_string_lossy()) {
+        Ok(()) => {}
+        Err(Some(message)) if WROTE.with(Cell::get) => cli::fail(&message),
+        Err(_) => return Err(HandBack),
+    }
     step(std::fs::create_dir_all(dir), "mkdir", Some(dir))
 }
 

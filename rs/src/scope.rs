@@ -174,6 +174,11 @@ fn dirname_as(p: &str, win: bool) -> String {
 
 /// `mkdirSync(dir, { recursive: true })`; a commit when it has to make one.
 pub fn mkdir_p(dir: &str) -> Result<(), Fail> {
+    match profiles_write::bun_mkdir_on_windows(dir) {
+        Ok(()) => {}
+        Err(Some(message)) => return Err(Fail::Error(message)),
+        Err(None) => return Err(Fail::HandBack),
+    }
     if Path::new(dir).is_dir() {
         return Ok(());
     }
@@ -462,7 +467,7 @@ pub fn shared_write_refusal(cfg: &Config, scope: &Scope, cwd: &str) -> Result<Op
     // `realpathSync(resolve(p))`, else `resolve(p)`.
     let real = |p: &str| -> Result<String, Fail> {
         let r = profiles_write::resolve(&cfg.cwd, p).ok_or(Fail::HandBack)?;
-        Ok(std::fs::canonicalize(&r).ok().and_then(|c| c.to_str().and_then(nodepath::realpath_text)).unwrap_or(r))
+        nodepath::realpath_sync(&r).ok_or(Fail::HandBack)
     };
     let o = real(&expanded)?;
     let c = real(cwd)?;
