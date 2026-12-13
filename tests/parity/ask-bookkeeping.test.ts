@@ -22,7 +22,7 @@ import { describe, expect } from "../harness.ts";
 import { dirname, join } from "node:path";
 import { mkdirSync } from "node:fs";
 import { cpSync, rmSync } from "node:fs";
-import { ENABLED, caseTest, ROOT, RS_IMPL, SELF, TS_IMPL, all, dump, exits, handedBack, has, pkg, run, same, user, type Case, type InlineFixtures, type Outcome } from "./runner.ts";
+import { ENABLED, caseTest, modeIs, ROOT, RS_IMPL, SELF, TS_IMPL, all, dump, exits, handedBack, has, pkg, run, same, user, type Case, type InlineFixtures, type Outcome } from "./runner.ts";
 import { askBuildResolvedText, askBuildText, askBuildVoidText } from "../../ts/ask.ts";
 
 /** When this file loaded: every time in the seeded log is relative to it. */
@@ -111,7 +111,10 @@ const seed = (rows: Row[], sql = "") => (home: string): void => {
     for (const r of rows) {
       const cols = Object.keys(r);
       const values = Object.values(r).map((v) => (typeof v === "string" ? v.replaceAll("{home}", home) : v)) as (string | number | null)[];
-      db.prepare(`INSERT INTO sent (${cols.join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`).run(...values);
+      // Finalized, so that close() closes the file (Windows cannot remove an open one).
+      const insert = db.prepare(`INSERT INTO sent (${cols.join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`);
+      insert.run(...values);
+      insert.finalize();
     }
     if (sql) db.exec(sql);
   } finally {
@@ -365,7 +368,7 @@ const PUSH: Case[] = [
   { name: "push: late, a reply given long ago", args: ["ask", "--pending", "--push"], build: seed([row(T2, { pid: ALIVE })]), fixtures: { ...BASE, ...PENDING_SLACK }, check: logged("ay.log", "[ask-answer, late: answered 2023-11-14 22:13 UTC]") },
   // Longer than ay takes (850): the whole message goes to a private file
   // (mkdtemp's name masked), and the agent is told where.
-  { name: "push: a long answer and question go whole to a private file", args: ["ask", "--pending", "--push"], ...LONG, check: all(logged("ay.log", '[ask-answer] Full answer and question: "<tmp>/home/.local/state/slack-hub/ask-inbox/<masked 1>/message.txt"'), (o) => expect(o.files[".local/state/slack-hub/ask-inbox/<masked 1>/message.txt"]).toContain(`→ ${"🎉".repeat(400)} (reply)`), (o) => expect(o.modes[".local/state/slack-hub/ask-inbox/<masked 1>/"]).toBe("700"), (o) => expect(o.modes[".local/state/slack-hub/ask-inbox/<masked 1>/message.txt"]).toBe("600")) },
+  { name: "push: a long answer and question go whole to a private file", args: ["ask", "--pending", "--push"], ...LONG, check: all(logged("ay.log", '[ask-answer] Full answer and question: "<tmp>/home/.local/state/slack-hub/ask-inbox/<masked 1>/message.txt"'), (o) => expect(o.files[".local/state/slack-hub/ask-inbox/<masked 1>/message.txt"]).toContain(`→ ${"🎉".repeat(400)} (reply)`), modeIs(".local/state/slack-hub/ask-inbox/<masked 1>/", "700"), modeIs(".local/state/slack-hub/ask-inbox/<masked 1>/message.txt", "600")) },
   { name: "push: a long one under XDG_STATE_HOME", args: ["ask", "--pending", "--push"], ...LONG, env: { XDG_STATE_HOME: "{home}/xdg" }, check: logged("ay.log", "/xdg/slack-hub/ask-inbox/<masked 1>/message.txt") },
   { name: "push: two live agents in a gone asker's lane: it stays undelivered", args: ["ask", "--pending", "--push", "--json"], env: { FAKE_AY_LS: JSON.stringify([{ pid: ALIVE, cwd: "/srv/lane-a", started_at: 5 }, { pid: PARENT, cwd: "/srv/lane-a", started_at: 9 }]) }, build: seed([fresh(T1)]), fixtures: { ...BASE, ...ANSWERED }, check: has("stdout", `"undelivered":"the asker (pid ${DEAD}) is gone and no live agent runs in /srv/lane-a"`) },
   { name: "push: the collect resumes after the last delivery", args: ["ask", "--pending", "--push"], build: seed([fresh(T1, { pid: ALIVE, delivered_answer: "hm", delivered_cursor: later(T1) })]), fixtures: { ...BASE, ...ANSWERED }, check: all(has("stdout", `collect: slack ask --waitFor='${C}:${T1}' --after=${later(T1)}`), has("stdout", "collected ✅")) },

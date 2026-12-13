@@ -12,7 +12,7 @@
 import { describe, test, expect } from "../harness.ts";
 import { createServer, type Socket } from "node:net";
 import {
-  caseTest, AUTH, ENABLED, PROFILES_FILE, ROOT, RS_IMPL, SELF, TS_IMPL,
+  caseTest, modeIs, WIN, AUTH, ENABLED, PROFILES_FILE, ROOT, RS_IMPL, SELF, TS_IMPL,
   all, exits, handedBack, has, parity, run, same,
   type Case, type InlineFixtures, type Outcome, type Route,
 } from "./runner.ts";
@@ -22,9 +22,9 @@ const PROFILES_JSON = ".config/slack-cli/profiles.json";
 const noToken = { SLACK_TOKEN: null };
 const saved = (name: string) => (o: Outcome) => {
   expect(o.stdout).toContain(`Saved workspace "${name}" to profiles.json`);
-  expect(o.modes[PROFILES_JSON]).toBe("600");
+  modeIs(PROFILES_JSON, "600")(o);
 };
-const wrote = (path: string, mode = "600") => (o: Outcome) => expect(o.modes[path]).toBe(mode);
+const wrote = (path: string, mode = "600") => modeIs(path, mode);
 /** auth.test answering for the team "Acme Corp — 東京!". */
 const TEAM: InlineFixtures = { "auth.test": { ok: true, team_id: "T00000003", user_id: "U00000003", user: "carol", team: "Acme Corp — 東京!", url: "https://acme-tokyo.slack.com/" } };
 // A profiles.json the TypeScript wrote by hand: JSON.stringify shapes it anew.
@@ -278,13 +278,15 @@ const HANDED_BACK: Route[] = [
   // Names a JavaScript object answers to without having them.
   { name: "auth use toString", args: ["auth", "use", "toString"], files: PROFILES_FILE },
   { name: "auth logout __proto__", args: ["auth", "logout", "__proto__"], files: PROFILES_FILE },
-  { name: "auth token --token --name __proto__", args: ["auth", "token", "--token", "xoxp-x", "--name", "__proto__"], fixtures: AUTH, requests: "some" },
+  // After auth.test; on Windows, where the binary leaves saving a token to
+  // the JavaScript, before it.
+  { name: "auth token --token --name __proto__", args: ["auth", "token", "--token", "xoxp-x", "--name", "__proto__"], fixtures: AUTH, ...(WIN ? {} : { requests: "some" as const }) },
   // A token bun's fetch would send otherwise, or not at all.
   { name: "auth token --token with a space", args: ["auth", "token", "--token", "xoxp-a b"] },
   { name: "login --token with non-ASCII", args: ["login", "--token", "xoxp-ü"] },
   // Answers the TypeScript reports in its runtime's words. (No answer, or one
   // that is not JSON, is in its own words now: see SAVES.)
-  { name: "auth token --token: a team that is not a string", args: ["auth", "token", "--token", "xoxp-x"], fixtures: { "auth.test": { ok: true, team: 5 } }, requests: "some" },
+  { name: "auth token --token: a team that is not a string", args: ["auth", "token", "--token", "xoxp-x"], fixtures: { "auth.test": { ok: true, team: 5 } }, ...(WIN ? {} : { requests: "some" as const }) },
   { name: "auth save --envfile: a directory", args: ["auth", "save", "--envfile", "dir"], files: { ...SELECTED_ALICE, "work/dir/": "" } },
   { name: "auth save --envfile \"\"", args: ["auth", "save", "--envfile", ""], files: SELECTED_ALICE },
   { name: "auth: no-native override", args: ["auth", "token"], env: { SLACK_HUB_NO_NATIVE: "1" } },

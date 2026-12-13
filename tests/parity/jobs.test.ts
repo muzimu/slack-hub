@@ -15,7 +15,7 @@ import { describe, expect } from "../harness.ts";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  caseTest, ENABLED, ROOT, RS_IMPL, SELF, TS_IMPL, USERS, all, dump, exits, handedBack, has, run, same,
+  caseTest, modeIs, ENABLED, ROOT, RS_IMPL, SELF, TS_IMPL, USERS, all, dump, exits, handedBack, has, run, same,
   type Case, type InlineFixtures, type Outcome, type Route,
 } from "./runner.ts";
 
@@ -90,7 +90,7 @@ const IN_FLIGHT = {
 const IDS = { ".config/slack-hub/settings.yml": "identities:\n  ops: {kind: bot, env: OPS}\n" };
 
 const QUEUE: Case[] = [
-  queued({ name: "async: a send is queued; the worker runs it, the gate refuses, the failure is kept", args: ["send", "#general", "hi", "--async"], check: all(exits(0), has("stdout", "✓ Queued (job: <masked 1>) · check: slack jobs <masked 1>\n"), jobHas('"status": "failed"'), jobHas("Rerun with --code="), (o) => expect(o.files[`${STATE}/last-failed.json`]).toContain('"jobId": "<masked 1>"'), (o) => expect(o.modes[`${JOBS}/`]).toBe("700"), (o) => expect(o.modes[`${STATE}/last-failed.json`]).toBe("600"), (o) => expect(o.requests.some((r) => r.method === "auth.test")).toBe(true)) }),
+  queued({ name: "async: a send is queued; the worker runs it, the gate refuses, the failure is kept", args: ["send", "#general", "hi", "--async"], check: all(exits(0), has("stdout", "✓ Queued (job: <masked 1>) · check: slack jobs <masked 1>\n"), jobHas('"status": "failed"'), jobHas("Rerun with --code="), (o) => expect(o.files[`${STATE}/last-failed.json`]).toContain('"jobId": "<masked 1>"'), modeIs(`${JOBS}/`, "700"), modeIs(`${STATE}/last-failed.json`, "600"), (o) => expect(o.requests.some((r) => r.method === "auth.test")).toBe(true)) }),
   queued({ name: "async --json, after a failed post, with posts in flight", args: ["send", "#general", "hi", "--async", "--json"], files: IN_FLIGHT, check: all(has("stdout", '"queued":true,"jobId":"<masked 1>","statusFile":"<tmp>/home/.local/state/slack-post/jobs/<masked 1>.json","lastFailed":{"jobId":"failed-before"'), has("stdout", '"inFlight":[')) }),
   queued({ name: "async: what failed last and what is in flight, on stderr", args: ["send", "#general", "hi", "--async"], files: IN_FLIGHT, check: all(has("stderr", "⚠ Last post failed (job: failed-before, target: send #general earlier): Slack error on chat.postMessage: not_in_channel\n"), has("stderr", "⏳ In-flight posts (2): ")) }),
   queued({ name: "async: a last-failed.json that is not JSON", args: ["send", "#general", "hi", "--async"], files: { [`${STATE}/last-failed.json`]: "{nope" }, check: exits(0) }),

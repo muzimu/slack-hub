@@ -225,8 +225,18 @@ export function sqliteDump(path: string, t0: number, t1: number, clean: (s: stri
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { Database } = require("bun:sqlite") as typeof import("bun:sqlite");
   const db = new Database(path, { readonly: true });
+  // Each statement finalized before close(): one left open keeps the file
+  // open, and Windows cannot remove an open file.
+  const all = (sql: string): unknown[] => {
+    const statement = db.prepare(sql);
+    try {
+      return statement.all();
+    } finally {
+      statement.finalize();
+    }
+  };
   try {
-    const schema = db.query("SELECT type, name, tbl_name, sql FROM sqlite_master ORDER BY type, name").all() as { type: string; name: string; sql: string | null }[];
+    const schema = all("SELECT type, name, tbl_name, sql FROM sqlite_master ORDER BY type, name") as { type: string; name: string; sql: string | null }[];
     const value = (col: string, v: unknown): unknown => {
       if (typeof v === "string") return clean(v);
       if (typeof v === "number" && col === "pid" && v === pid) return "<pid>";
@@ -236,7 +246,7 @@ export function sqliteDump(path: string, t0: number, t1: number, clean: (s: stri
     };
     const tables: Record<string, unknown[]> = {};
     for (const t of schema.filter((r) => r.type === "table")) {
-      tables[t.name] = (db.query(`SELECT * FROM "${t.name.replaceAll('"', '""')}" ORDER BY rowid`).all() as Record<string, unknown>[])
+      tables[t.name] = (all(`SELECT * FROM "${t.name.replaceAll('"', '""')}" ORDER BY rowid`) as Record<string, unknown>[])
         .map((row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, value(k, v)])));
     }
     const mode = process.platform === "win32" ? undefined : (statSync(path).mode & 0o777).toString(8);
@@ -463,7 +473,7 @@ export function same(rs: Outcome, ts: Outcome): void {
 }
 
 export async function run(impl: Impl, c: Setup & { args: string[] }, extraEnv: Env = {}): Promise<Outcome> {
-  const base = realpathSync(mkdtempSync(join(tmpdir(), "slack-parity-")));
+  const base = realpathSync.native(mkdtempSync(join(tmpdir(), "slack-parity-")));
   const home = join(base, "home");
   const cwd = join(home, "work");
   mkdirSync(cwd, { recursive: true });
@@ -558,7 +568,8 @@ export async function run(impl: Impl, c: Setup & { args: string[] }, extraEnv: E
     return outcome;
   } finally {
     await mock.stop();
-    rmSync(base, { recursive: true, force: true });
+    // Windows: a file the run's processes had open may take a moment to go.
+    rmSync(base, { recursive: true, force: true, maxRetries: 10 });
   }
 }
 
@@ -731,7 +742,21 @@ export function caseTest(c: Case | Route, timeout: number, body: () => Promise<v
     test(`${c.name} [handed back on ${OS}: ${back}]`, { timeout }, () => expectHandedBack(c));
     return;
   }
-  test(c.name, { timeout }, body);
+  // The case's `check` once the outcomes have been compared: what differs
+  // between the two is the first thing a failure says, and both must pass.
+  test(c.name, { timeout }, async () => {
+    const withCheck = c as Case;
+    const check = withCheck.check;
+    if (!check) return body();
+    const seen: Outcome[] = [];
+    withCheck.check = (o: Outcome) => void seen.push(o);
+    try {
+      await body();
+    } finally {
+      withCheck.check = check;
+    }
+    for (const o of seen) check(o);
+  });
 }
 
 /** Each case once per implementation; the Rust's outcome must equal the
@@ -755,7 +780,7 @@ export function parity(title: string, cases: Case[]): void {
 /** A package root as npm installs one: its ts/cli.ts only prints its arguments
  *  and runtime; its dist/cli.js, a decoy, fails. */
 export const pkg = (): string => {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "slack-parity-pkg-")));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "slack-parity-pkg-")));
   mkdirSync(join(root, "ts"));
   mkdirSync(join(root, "dist"));
   writeFileSync(join(root, "package.json"), JSON.stringify({ name: "slack-hub" }));

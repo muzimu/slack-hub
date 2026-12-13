@@ -23,7 +23,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  caseTest, ENABLED, HERE, ROOT, RS_IMPL, SELF, TS_IMPL, USERS, all, dump, exits, handedBack, has, run, same,
+  caseTest, WIN, ENABLED, HERE, ROOT, RS_IMPL, SELF, TS_IMPL, USERS, all, dump, exits, handedBack, has, run, same,
   type Case, type InlineFixtures, type Outcome, type Route,
 } from "./runner.ts";
 import { redactJson } from "./redact-corpus.ts";
@@ -390,7 +390,7 @@ const SENT: Case[] = [
   { name: "sent: an older log gets its columns", args: ["sent", "--json"], sqlite: { [DB]: "CREATE TABLE sent (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, team TEXT, channel TEXT NOT NULL, target TEXT, ts TEXT NOT NULL, thread_ts TEXT, permalink TEXT, text TEXT NOT NULL, sent_at INTEGER NOT NULL, pid INTEGER NOT NULL, agent_pid INTEGER, host TEXT, cwd TEXT NOT NULL, git_branch TEXT, cli TEXT, session_id TEXT, as_bot INTEGER NOT NULL DEFAULT 0, collected_at INTEGER, answer TEXT, answer_exit INTEGER, delivered_at INTEGER);\nINSERT INTO sent (kind, channel, ts, text, sent_at, pid, cwd) VALUES ('send', 'C1', '1.2', 'old', 1, 2, '/');\n" } },
   { name: "sent: odd values", args: ["sent"], sqlite: { [DB]: `${SCHEMA}INSERT INTO sent (kind, channel, target, ts, text, sent_at, pid, agent_pid, cwd, cli, session_id) VALUES ('x', 'C1', NULL, '1.2', 'a\nb', 1.5e12, 3.5, 0, '/', 'c', '');\nINSERT INTO sent (kind, channel, ts, text, sent_at, pid, cwd, permalink) VALUES ('sendlonger', 'C2', 'ts', '', 0, 9007199254740993, 'x', '');\n` } },
   { name: "sent: odd values as JSON", args: ["sent", "--json"], sqlite: { [DB]: `${SCHEMA}INSERT INTO sent (kind, channel, ts, text, sent_at, pid, agent_pid, cwd, answer_exit) VALUES ('x', 'C1', '1.2', 'é "', 1.5e12, 9007199254740993, 1e308, '/', -0.0);\n` } },
-  { name: "sent: the log's mode is made 600", args: ["sent"], sqlite: SEEDED, modes: { [DB]: 0o644 }, check: (o) => expect(o.files[DB]).toContain('"mode": "600"') },
+  { name: "sent: the log's mode is made 600", args: ["sent"], sqlite: SEEDED, modes: { [DB]: 0o644 }, check: (o) => { if (!WIN) expect(o.files[DB]).toContain('"mode": "600"'); } },
   { name: "sent: no token needed", args: ["sent"], env: { SLACK_TOKEN: null }, sqlite: SEEDED, check: exits(0) },
   { name: "sent: --help", args: ["sent", "--help"], check: exits(0) },
 ];

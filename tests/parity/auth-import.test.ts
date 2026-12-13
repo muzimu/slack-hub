@@ -24,7 +24,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
-  AUTH, PROFILES_FILE,
+  AUTH, PROFILES_FILE, modeIs,
   all, exits, handedBack, has, onATerminal, parity,
   type Case, type Outcome, type Route, type Setup,
 } from "./runner.ts";
@@ -568,12 +568,12 @@ const TERMINAL: Case[] = [
   {
     name: "terminal: auth app, every question answered, saved to profiles.json", args: ["auth", "app"], fixtures: AUTH,
     typed: [["Choice [1/2, Enter=1]: ", `1${ENTER}`], ["Paste your token: ", `xoxp-new${ENTER}`], ["Workspace name [acme]: ", ENTER], ["Choice [1/2/3/4, Enter=1]: ", `4${ENTER}`]],
-    check: all(exits(0), has("stdout", 'Saved workspace "acme" to profiles.json: Acme (me)'), (o) => expect(o.modes[PROFILES_JSON]).toBe("600")),
+    check: all(exits(0), has("stdout", 'Saved workspace "acme" to profiles.json: Acme (me)'), modeIs(PROFILES_JSON, "600")),
   },
   {
     name: "terminal: auth app --bot, a name typed, ./.env.local", args: ["auth", "app", "--bot"], fixtures: AUTH,
     typed: [["Paste your token: ", `xoxb-new${ENTER}`], ["Workspace name [acme]: ", `mine${ENTER}`], ["Choice [1/2/3/4, Enter=1]: ", ENTER]],
-    check: all(exits(0), has("stdout", "Saved token to <tmp>/home/work/.env.local"), (o) => expect(o.modes["work/.env.local"]).toBe("600")),
+    check: all(exits(0), has("stdout", "Saved token to <tmp>/home/work/.env.local"), modeIs("work/.env.local", "600")),
   },
   {
     name: "terminal: auth app, ./.slack-hub/.env.local", args: ["auth", "app"], fixtures: AUTH, files: { "work/.slack-hub/.env.local": "OTHER=1\nSLACK_TOKEN=old\n" },

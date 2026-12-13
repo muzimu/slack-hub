@@ -14,6 +14,53 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  diag:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - name: how bun reads stdin, names the host and the temp dir here
+        run: |
+          cat > "$RUNNER_TEMP/d.mjs" <<'EOF'
+          import { spawn, spawnSync } from "node:child_process";
+          import { writeFileSync, realpathSync, openSync, readFileSync } from "node:fs";
+          import os from "node:os";
+          import { join } from "node:path";
+          const probe = (how) => ["-e", `const t = ${how}; console.log(JSON.stringify(t)); process.exitCode = 3`];
+          const file = join(os.tmpdir(), "in.txt");
+          writeFileSync(file, "from file\n");
+          for (const how of ["await Bun.stdin.text()", "require('fs').readFileSync(0, 'utf8')"]) {
+            for (const mode of ["pipe", "ignore", "file", "inherit-null"]) {
+              await new Promise((res) => {
+                const stdio = mode === "file" ? [openSync(file, "r"), "pipe", "pipe"] : mode === "inherit-null" ? [openSync("NUL", "r"), "pipe", "pipe"] : [mode, "pipe", "pipe"];
+                const c = spawn("bun", probe(how), { stdio });
+                if (mode === "pipe") c.stdin.end("from pipe\n");
+                let out = "", err = "";
+                c.stdout.on("data", (d) => (out += d));
+                c.stderr.on("data", (d) => (err += d));
+                c.on("close", (code) => { console.log(how, mode, "exit", code, JSON.stringify(out), JSON.stringify(err.slice(0, 300))); res(); });
+              });
+            }
+            const r = spawnSync("bun", probe(how), { input: "from spawnSync\n", encoding: "utf8" });
+            console.log(how, "spawnSync", "exit", r.status, JSON.stringify(r.stdout), JSON.stringify((r.stderr || "").slice(0, 300)));
+          }
+          console.log("hostname", JSON.stringify(os.hostname()), "COMPUTERNAME", JSON.stringify(process.env.COMPUTERNAME));
+          const t = os.tmpdir();
+          console.log("tmpdir", t, "realpathSync", realpathSync(t), "native", realpathSync.native(t));
+          EOF
+          bun --version
+          bun "$RUNNER_TEMP/d.mjs"
+          printf 'from bash pipe\n' | bun -e "console.log(JSON.stringify(await Bun.stdin.text()))"; echo "bash pipe exit $?"
+          bun -e "console.log(JSON.stringify(await Bun.stdin.text()))" < .bun-version; echo "bash file exit $?"
+          tzutil /g; echo
+          powershell -NoProfile -Command "(Get-WinHomeLocation).GeoId; [System.Net.Dns]::GetHostName(); hostname"
+
   build:
     runs-on: windows-latest
     timeout-minutes: 40
@@ -40,7 +87,7 @@ jobs:
       matrix:
         part:
           - tests/parity.test.ts tests/parity/cli.test.ts
-          - tests/parity/read.test.ts tests/parity/channels-users.test.ts
+          - tests/parity/read.test.ts tests/parity/channels-users.test.ts tests/parity/system-zone.test.ts
           - tests/parity/send.test.ts
           - tests/parity/send-family.test.ts
           - tests/parity/outbox-sent.test.ts tests/parity/scope.test.ts
@@ -70,6 +117,7 @@ jobs:
           RUSTIFY_BIN_DIR: ${{ github.workspace }}/.rustify-bin
           RUSTIFY_PLATFORM: win32-x64
           PARITY_DUMP: ${{ github.workspace }}/.parity-dump
+          SLACK_HUB_PARITY_WINDOWS_ZONES: "Tokyo Standard Time;Pacific Standard Time;India Standard Time;Lord Howe Standard Time;Newfoundland Standard Time;UTC-11;Line Islands Standard Time;GMT Standard Time;Eastern Standard Time_dstoff"
         run: |
           set -o pipefail
           bun test ${{ matrix.part }} --timeout 90000 2>&1 | tee parity.log || status=$?

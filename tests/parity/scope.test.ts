@@ -18,12 +18,12 @@
 import { describe, test, expect } from "../harness.ts";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { HERE, all, exits, handedBack, has, parity, type Case, type InlineFixtures, type Outcome, type Route } from "./runner.ts";
+import { HERE, all, exits, modeIs, handedBack, has, parity, type Case, type InlineFixtures, type Outcome, type Route } from "./runner.ts";
 import { bunWrites } from "./yaml-stringify.ts";
 
 const noRequests = (o: Outcome) => expect(o.requests).toEqual([]);
 const file = (path: string, text: string) => (o: Outcome) => expect(o.files[path]).toBe(text);
-const mode = (path: string, m: string) => (o: Outcome) => expect(o.modes[path]).toBe(m);
+const mode = (path: string, m: string) => modeIs(path, m);
 const MIN = 60_000;
 
 const SCOPE = "work/.slack-hub";
