@@ -763,7 +763,7 @@ const HANDED_BACK: Route[] = [
   { name: "stream -i: a \\u escape", args: ["stream", "-e", "\\u0041", "-i", "--once"] },
   { name: "stream: an interval past setTimeout's range", args: ["stream", "-e", "x", "--interval", "30d"] },
   { name: "stream: an empty --state", args: ["stream", "-e", "x", "--state="] },
-  { name: "stream: a state file only JSON.parse words the error of", args: ["stream", "-e", "x", "--once", "--state", "s.json"], env: BOT_ENV, fixtures: AUTH, files: { "work/s.json": "{not json" }, requests: "some" },
+  { name: "stream: a state file only JSON.parse words the error of", args: ["stream", "-e", "x", "--once", "--state", "st/s.json"], env: BOT_ENV, fixtures: AUTH, files: { "work/st/s.json": "{not json" }, requests: "some" },
   { name: "watch: a --filter whose error only JavaScriptCore words", args: ["watch", "D00000001", "--filter", "a**"] },
   { name: "watch: \\u{…} without the u flag", args: ["watch", "D00000001", "--filter", "\\u{41}", "--once"] },
   { name: "tail: a negative --interval", args: ["tail", "#general", "--interval", "-1"] },

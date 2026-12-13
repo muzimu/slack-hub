@@ -275,13 +275,13 @@ pub mod win32 {
     pub const CTRL_LOGOFF_EVENT: u32 = 5;
     pub const CTRL_SHUTDOWN_EVENT: u32 = 6;
 
-    pub const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+    pub const PROCESS_TERMINATE: u32 = 0x0001;
+    pub const PROCESS_QUERY_INFORMATION: u32 = 0x0400;
     pub const SYNCHRONIZE: u32 = 0x0010_0000;
     pub const STILL_ACTIVE: u32 = 259;
     pub const ERROR_ACCESS_DENIED: i32 = 5;
+    pub const ERROR_PRIVILEGE_NOT_HELD: i32 = 1314;
     pub const INFINITE: u32 = u32::MAX;
-    pub const WAIT_OBJECT_0: u32 = 0;
-    pub const WAIT_TIMEOUT: u32 = 0x102;
 
     #[link(name = "kernel32")]
     extern "system" {

@@ -174,6 +174,11 @@ fn dirname_as(p: &str, win: bool) -> String {
 
 /// `mkdirSync(dir, { recursive: true })`; a commit when it has to make one.
 pub fn mkdir_p(dir: &str) -> Result<(), Fail> {
+    match profiles_write::bun_mkdir_on_windows(dir) {
+        Ok(()) => {}
+        Err(Some(message)) => return Err(Fail::Error(message)),
+        Err(None) => return Err(Fail::HandBack),
+    }
     if Path::new(dir).is_dir() {
         return Ok(());
     }

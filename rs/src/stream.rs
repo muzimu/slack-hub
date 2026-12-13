@@ -1999,16 +1999,14 @@ fn prune(state: &mut Map<String, Value>, key: &str, oldest: f64) {
     }
 }
 
-/// `mkdirSync(dir, { recursive: true })`. bun 1.4 on Windows throws EEXIST
-/// for `.` (the directory of a `--state` given by its bare name), where it
-/// should do nothing; for `..` nothing is known there: handed back.
+/// `mkdirSync(dir, { recursive: true })`, as bun 1.4 does it on Windows too
+/// (profiles_write::bun_mkdir_on_windows): there the folder of a `--state`
+/// given by its bare name, `.`, is EEXIST.
 fn mkdir_p(dir: &str) -> Result<(), E> {
-    if cfg!(windows) && dir == "." {
-        // ERROR_ALREADY_EXISTS, which is EEXIST to libuv and bun.
-        return Err(fs_error(&std::io::Error::from_raw_os_error(183), "mkdir", dir));
-    }
-    if cfg!(windows) && dir == ".." {
-        return Err(E::HandBack);
+    match crate::profiles_write::bun_mkdir_on_windows(dir) {
+        Ok(()) => {}
+        Err(Some(message)) => return Err(E::Other(message)),
+        Err(None) => return Err(E::HandBack),
     }
     if !std::path::Path::new(dir).is_dir() {
         std::fs::create_dir_all(dir).map_err(|e| fs_error(&e, "mkdir", dir))?;
@@ -2048,36 +2046,28 @@ fn pid_alive(pid: f64) -> bool {
     r == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
 }
 
-/// `_internals.pidAlive` on Windows, where libuv's `kill(pid, 0)` opens the
-/// process and finds it still running; a process it may not open is alive
-/// (EPERM), one that is gone (no such pid) is not.
+/// `_internals.pidAlive` on Windows: bun's process.kill(pid, 0) there is
+/// libuv's uv_kill. It opens the process (terminate, query, synchronize) and
+/// asks its exit code: STILL_ACTIVE is alive, and so is an error libuv calls
+/// EPERM (access denied, a privilege not held: the System process, another
+/// user's); any other answer is ESRCH or another error, not alive. Measured
+/// with bun 1.4.0 on windows-latest: pids 1, 2, 3, 8 and 999999999 throw
+/// ESRCH, 4 and 5 (the System process) EPERM.
 #[cfg(windows)]
 pub(crate) fn pid_alive(pid: f64) -> bool {
     use crate::realtime::win32;
     if !(1.0..=i32::MAX as f64).contains(&pid) || pid.fract() != 0.0 {
         return false;
     }
-    let denied = || std::io::Error::last_os_error().raw_os_error() == Some(win32::ERROR_ACCESS_DENIED);
+    let eperm = || matches!(std::io::Error::last_os_error().raw_os_error(), Some(win32::ERROR_ACCESS_DENIED | win32::ERROR_PRIVILEGE_NOT_HELD));
     // SAFETY: OpenProcess only opens a handle, which is closed below.
-    let h = unsafe { win32::OpenProcess(win32::PROCESS_QUERY_LIMITED_INFORMATION | win32::SYNCHRONIZE, 0, pid as u32) };
+    let h = unsafe { win32::OpenProcess(win32::PROCESS_TERMINATE | win32::PROCESS_QUERY_INFORMATION | win32::SYNCHRONIZE, 0, pid as u32) };
     if h.is_null() {
-        return denied();
+        return eperm();
     }
     let mut code = 0u32;
     // SAFETY: `h` is an open process handle; `code` is a valid out-pointer.
-    let alive = if unsafe { win32::GetExitCodeProcess(h, &mut code) } == 0 {
-        denied()
-    } else {
-        // A process that exited with 259 (STILL_ACTIVE) is told apart by
-        // waiting on it.
-        // SAFETY: a zero-timeout wait on the open handle.
-        code == win32::STILL_ACTIVE
-            && match unsafe { win32::WaitForSingleObject(h, 0) } {
-                win32::WAIT_TIMEOUT => true,
-                win32::WAIT_OBJECT_0 => false,
-                _ => denied(),
-            }
-    };
+    let alive = if unsafe { win32::GetExitCodeProcess(h, &mut code) } == 0 { eperm() } else { code == win32::STILL_ACTIVE };
     // SAFETY: closing the handle opened above, once.
     unsafe { win32::CloseHandle(h) };
     alive

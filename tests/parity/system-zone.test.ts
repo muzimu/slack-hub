@@ -103,6 +103,8 @@ function restore(): void {
 if (before !== undefined) process.on("exit", restore);
 
 for (const zone of wanted) {
+  // A Mac without /etc/localtime is not one to put a runner in.
+  if (zone === "none" && process.platform !== "linux") continue;
   describe(`the machine in ${zone}`, () => {
     let entered = false;
     beforeAll(() => {

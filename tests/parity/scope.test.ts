@@ -58,8 +58,10 @@ const INIT: Case[] = [
   },
   { name: "init: a registry that has it already is left alone", args: ["init", "w"], files: { [REGISTRY]: `# mine\n${WIN ? "{home}\\work\\w\\.slack-hub" : "{home}/work/w/.slack-hub"}\n` }, check: file(REGISTRY, "# mine\n<tmp>/home/work/w/.slack-hub\n") },
   { name: "init: SLACK_HUB_HOME holds the registry", args: ["init"], env: { SLACK_HUB_HOME: "{home}/hub" }, check: file("hub/scopes", "<tmp>/home/work/.slack-hub\n") },
-  { name: "init: SLACK_HUB_HOME empty: the registry in the working directory", args: ["init"], env: { SLACK_HUB_HOME: "" }, check: file("work/scopes", "<tmp>/home/work/.slack-hub\n") },
-  { name: "init: the global scope itself is not registered", args: ["init"], env: { SLACK_HUB_HOME: "{home}/work/.slack-hub" }, check: (o) => expect(o.files["work/.slack-hub/scopes"]).toBeUndefined() },
+  // On Windows bun's mkdirSync(".", { recursive: true }) throws EEXIST: the
+  // scope is made, and the registry beside it is not.
+  { name: "init: SLACK_HUB_HOME empty: the registry in the working directory", args: ["init"], env: { SLACK_HUB_HOME: "" }, check: WIN ? all(exits(1), has("stderr", "EEXIST: file already exists, mkdir '.'")) : file("work/scopes", "<tmp>/home/work/.slack-hub\n") },
+  { name: "init: the global scope itself is not registered", args: ["init"], env: { SLACK_HUB_HOME: WIN ? "{home}\\work\\.slack-hub" : "{home}/work/.slack-hub" }, check: (o) => expect(o.files["work/.slack-hub/scopes"]).toBeUndefined() },
   { name: "init: a stale lock on the registry is taken over", args: ["init"], files: { [`${REGISTRY}.lock`]: "" }, ages: { [`${REGISTRY}.lock`]: 60_000 }, check: all(exits(0), (o) => expect(o.files[`${REGISTRY}.lock`]).toBeUndefined()) },
   { name: "init: a held lock on the registry, after 5 s", args: ["init"], files: { [`${REGISTRY}.lock`]: "" }, check: all(exits(1), has("stderr", "scopes.lock is held by another writer")) },
   { name: "init: .slack-hub is a file", args: ["init"], files: { [SCOPE]: "x" }, check: all(exits(1), has("stderr", "EEXIST: file already exists, mkdir '<tmp>/home/work/.slack-hub'")) },

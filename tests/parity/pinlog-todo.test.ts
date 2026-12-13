@@ -106,6 +106,9 @@ const BOT_FX: InlineFixtures = { ...BASE, "auth.test": { __byAuth: { [`Bearer ${
 const NO_BOARDS: InlineFixtures = { ...BASE, "conversations.history": msgs([{ ts: "1700000300.000300", user: "U00000002", text: "chatter" }]) };
 const LONG = "x".repeat(40_001);
 /** A command line Windows does not start: past its 32,767 characters. */
+/** A pid that is always running and never ours: 1 (init) on Linux and
+ *  macOS, 4 (the System process) on Windows, where 1 is no process at all. */
+const LIVE = process.platform === "win32" ? 4 : 1;
 const TOO_LONG_FOR_WINDOWS = { win32: "a command line past the 32,767 characters Windows takes" };
 const ACME = { ".config/slack-cli/profiles.json": JSON.stringify({ profiles: { acme: { token: "xoxp-acme", team: "Acme", teamId: "T00000001", url: "https://acme.slack.com/", user: "me" } } }) };
 
@@ -198,12 +201,12 @@ const SET: Case[] = [
   { name: "set: no message there", args: ["pinlog", "set", `${CH}:1700000999.000100`, "s", "r"], fixtures: BASE, check: all(exits(1), has("stderr", "Error: no message at ts=1700000999.000100 in C00000001.\n")) },
   { name: "set: replies refused", args: ["pinlog", "set", ID, "s", "r"], fixtures: { ...BASE, "conversations.replies": { ok: false, error: "missing_scope" } }, check: all(exits(1), has("stderr", "Error: token lacks the the required scope (needed for conversations.replies?channel=C00000001&ts=1700000000.000100&limit=1)")) },
   { name: "set: a glued URL in the state", args: ["pinlog", "set", ID, "x:https://a.example", "r"], fixtures: BASE, check: all(exits(1), noRequests) },
-  { name: "set: the lock is held", args: ["pinlog", "set", ID, "s", "r"], files: { [LOCK]: "pid=1 since=2026-01-01T00:00:00.000Z nonce=abc123\n" }, fixtures: BASE, check: all(exits(1), has("stderr", "Error: another update of C00000001:1700000000.000100 is running (pid=1 since=2026-01-01T00:00:00.000Z). Re-run when it has finished"), notCalled("conversations.replies")) },
+  { name: "set: the lock is held", args: ["pinlog", "set", ID, "s", "r"], files: { [LOCK]: `pid=${LIVE} since=2026-01-01T00:00:00.000Z nonce=abc123\n` }, fixtures: BASE, check: all(exits(1), has("stderr", `Error: another update of C00000001:1700000000.000100 is running (pid=${LIVE} since=2026-01-01T00:00:00.000Z). Re-run when it has finished`), notCalled("conversations.replies")) },
   { name: "set: a dead holder's lock is broken", args: ["pinlog", "set", ID, "s", "r"], files: { [LOCK]: "pid=999999999 since=x nonce=y\n" }, fixtures: BASE, check: all(exits(1), has("stdout", "--- Updating pinlog"), (o) => expect(o.files[LOCK]).toBeUndefined()) },
   { name: "set: an unreadable young lock", args: ["pinlog", "set", ID, "s", "r"], files: { [LOCK]: "garbage\n" }, fixtures: BASE, check: all(exits(1), has("stderr", "is running (garbage)")) },
   { name: "set: an empty young lock", args: ["pinlog", "set", ID, "s", "r"], files: { [LOCK]: "  \n" }, fixtures: BASE, check: has("stderr", "is running (another process)") },
   { name: "set: an unreadable old lock is broken", args: ["pinlog", "set", ID, "s", "r"], files: { [LOCK]: "garbage\n" }, ages: { [LOCK]: 200_000 }, fixtures: BASE, check: has("stdout", "--- Updating pinlog") },
-  { name: "set: a breaker's mutex is in the way", args: ["pinlog", "set", ID, "s", "r"], files: { [LOCK]: "pid=999999999 since=x\n", [`${LOCK}.break`]: "pid=1 nonce=z\n" }, fixtures: BASE, check: all(exits(1), has("stderr", "is running (another process)")) },
+  { name: "set: a breaker's mutex is in the way", args: ["pinlog", "set", ID, "s", "r"], files: { [LOCK]: "pid=999999999 since=x\n", [`${LOCK}.break`]: `pid=${LIVE} nonce=z\n` }, fixtures: BASE, check: all(exits(1), has("stderr", "is running (another process)")) },
   { name: "set: a dead breaker's mutex is cleared", args: ["pinlog", "set", ID, "s", "r"], files: { [LOCK]: "pid=999999999 since=x\n", [`${LOCK}.break`]: "pid=999999998 nonce=z\n" }, fixtures: BASE, check: exits(1) },
   { name: "set: --as-bot", args: ["pinlog", "set", ID, "s", "r", "--as-bot"], env: { SLACK_BOT_TOKEN: BOT }, fixtures: BOT_FX, check: has("stdout", "[as bot]") },
 ];
