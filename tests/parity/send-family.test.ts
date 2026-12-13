@@ -452,13 +452,15 @@ handedBack("parity: the send family's states handed back", HANDED_BACK);
 // is compared (its requests come after the binary's own reads).
 describe.skipIf(!ENABLED || SELF || process.platform === "win32")("parity: reply's stdin survives a hand-back", () => {
   test("the text piped in reaches the JavaScript", { timeout: 60_000 }, async () => {
+    // A name with a capital sigma to compare the text's @alice with: a
+    // hand-back on every system, after the text is read.
     const c: Case = {
-      name: "reply stdin hand-back", args: ["reply", `#D00000001:${TS1}`, "-"], stdin: "piped reply\n", env: { SLACK_HUB_ATTRIBUTION: "off" },
+      name: "reply stdin hand-back", args: ["reply", `#general:${TS1}`, "-"], stdin: "piped reply @alice\n", env: QUIET,
       files: scope("prefix: \"[ops]\"\n"),
-      fixtures: { ...REPLY_FX, ...DM_INFO("D00000001", "U00000001"), "users.info__user=U00000001": user("U00000001", "alice", { tz: "Africa/Casablanca" }) },
+      fixtures: { ...REPLY_FX, "users.list": { ok: true, members: [{ id: "U1", name: "ΣΑΣ" }] } },
     };
     const tsOut = await run(TS_IMPL, c);
-    expect(tsOut.stdout).toContain("Message: [ops] piped reply\n");
+    expect(tsOut.stdout).toContain("Message: [ops] piped reply @alice\n");
     const rsOut = await run(RS_IMPL, c, NATIVE_ENV);
     expect(rsOut.stderr.startsWith("rustify: handed back to the JavaScript\n")).toBe(true);
     expect({ stdout: rsOut.stdout, stderr: rsOut.stderr.replace("rustify: handed back to the JavaScript\n", ""), exit: rsOut.exit }).toEqual({ stdout: tsOut.stdout, stderr: tsOut.stderr, exit: tsOut.exit });

@@ -340,6 +340,18 @@ const SHAPES: Case[] = [
   ].map((args) => ({ name: `shape: ${args.join(" ")}`, args, files: PROFILES_FILE, fixtures: BASE, ...(args.includes("see:https://x.example") ? { racyTail: true } : {}) })),
 ];
 
+// A recipient in Casablanca: from September 2026 bun's own ICU (Linux,
+// Windows) reads the zone's clock an hour off the binary's tz database, so
+// the binary hands the gate back there (rs/src/tz.rs READ_DIFFERENTLY_ICU).
+// Apple's zone data, which bun reads on macOS, reads it as the binary does:
+// there the binary answers the gate itself.
+const CASABLANCA: InlineFixtures = { ...DM_OPEN, "users.info__user=U00000001": user("U00000001", "alice", { tz: "Africa/Casablanca" }) };
+const CASABLANCA_ON_MACOS = "Apple's zone data reads Casablanca's clock as the binary does: answered natively there (`gate: a recipient in Casablanca, on macOS`)";
+const CASABLANCA_HANDED_BACK = "bun's own ICU reads Casablanca's clock an hour off the binary's: handed back here (`hand-back: a recipient in a zone whose rules the binary does not share`)";
+sendParity("parity: send's gate, a recipient in Casablanca", [
+  { name: "gate: a recipient in Casablanca, on macOS", args: ["send", "D00000001", "x"], env: { SLACK_HUB_ATTRIBUTION: "off" }, fixtures: CASABLANCA, skip: { linux: CASABLANCA_HANDED_BACK, win32: CASABLANCA_HANDED_BACK }, check: has("stdout", "(Africa/Casablanca, recipient)") },
+]);
+
 // What the binary leaves to the JavaScript: argv values it does not carry,
 // and states it cannot vouch for, before anything is sent.
 const HANDED_BACK: Route[] = [
@@ -349,7 +361,7 @@ const HANDED_BACK: Route[] = [
   { name: "hand-back: a pack whose choice_patterns is an object", args: ["send", "#general", "x"], env: QUIET, files: { "work/.slack-hub/locales/en.json": '{"lang":"en","choice_patterns":{"a":"x"}}' } },
   { name: "hand-back: auth.test's user id is not a string", args: ["send", "#general", "x"], env: QUIET, fixtures: { ...BASE, "auth.test": { ok: true, user_id: 5, user: "me" } }, requests: "some" },
   { name: "hand-back: a name with a capital sigma to compare", args: ["send", "#general", "@alice"], env: QUIET, fixtures: { ...BASE, "users.list": { ok: true, members: [{ id: "U1", name: "ΣΑΣ" }] } }, requests: "some" },
-  { name: "hand-back: a recipient in a zone whose rules the binary does not share", args: ["send", "D00000001", "x"], env: { SLACK_HUB_ATTRIBUTION: "off" }, fixtures: { ...DM_OPEN, "users.info__user=U00000001": user("U00000001", "alice", { tz: "Africa/Casablanca" }) }, requests: "some" },
+  { name: "hand-back: a recipient in a zone whose rules the binary does not share", args: ["send", "D00000001", "x"], env: { SLACK_HUB_ATTRIBUTION: "off" }, fixtures: CASABLANCA, requests: "some", skip: { darwin: CASABLANCA_ON_MACOS } },
 ];
 sendParity("parity: send's command lines, as yargs reads them", SHAPES.map(q));
 
@@ -365,12 +377,14 @@ handedBack("parity: send states handed back", HANDED_BACK);
 // is compared (its requests come after the binary's own reads).
 describe.skipIf(!ENABLED || SELF || process.platform === "win32")("parity: stdin survives a hand-back", () => {
   test("the message piped in reaches the JavaScript", { timeout: 60_000 }, async () => {
+    // A name with a capital sigma to compare the message's @alice with: a
+    // hand-back on every system, after the message is read.
     const c: Case = {
-      name: "stdin hand-back", args: ["send", "D00000001", "-"], stdin: "piped message\n", env: { SLACK_HUB_ATTRIBUTION: "off" },
-      fixtures: { ...DM_OPEN, "users.info__user=U00000001": user("U00000001", "alice", { tz: "Africa/Casablanca" }) },
+      name: "stdin hand-back", args: ["send", "#general", "-"], stdin: "piped @alice\n", env: QUIET,
+      fixtures: { ...BASE, "users.list": { ok: true, members: [{ id: "U1", name: "ΣΑΣ" }] } },
     };
     const tsOut = await run(TS_IMPL, c);
-    expect(tsOut.stdout).toContain("Message: piped message\n");
+    expect(tsOut.stdout).toContain("Message: piped @alice\n");
     const rsOut = await run(RS_IMPL, c, { SLACK_HUB_PACKAGE_ROOT: ROOT, RUSTIFY_HANDBACK_TRACE: "1" });
     expect(rsOut.stderr.startsWith("rustify: handed back to the JavaScript\n")).toBe(true);
     expect({ stdout: rsOut.stdout, stderr: rsOut.stderr.replace("rustify: handed back to the JavaScript\n", ""), exit: rsOut.exit }).toEqual({ stdout: tsOut.stdout, stderr: tsOut.stderr, exit: tsOut.exit });

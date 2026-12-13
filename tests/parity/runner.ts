@@ -568,8 +568,15 @@ export async function run(impl: Impl, c: Setup & { args: string[] }, extraEnv: E
     return outcome;
   } finally {
     await mock.stop();
-    // Windows: a file the run's processes had open may take a moment to go.
-    rmSync(base, { recursive: true, force: true, maxRetries: 10 });
+    // Windows: a file the run's processes had open may take a moment to go,
+    // and a process the run started may still be in the directory (the shell
+    // of an --async callback, after its file is written): Windows will not
+    // remove a directory in use, so the runner's temp is left with it there.
+    try {
+      rmSync(base, { recursive: true, force: true, maxRetries: 10 });
+    } catch (e) {
+      if (!WIN || (e as NodeJS.ErrnoException).code !== "EBUSY") throw e;
+    }
   }
 }
 
